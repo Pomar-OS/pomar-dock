@@ -27,7 +27,7 @@ DEPS="valac libbamf3-dev libcairo2-dev libdbusmenu-gtk3-dev libgdk-pixbuf-2.0-de
 
 SO_COMPILAR=
 [ "${1:-}" = --so-compilar ] && { SO_COMPILAR=${2:?falta DIR}; mkdir -p "$SO_COMPILAR"; SO_COMPILAR=$(cd "$SO_COMPILAR" && pwd); }
-ASSINATURA="$VERSAO-$DEB $(sha256sum "$PATCH" | cut -d' ' -f1)"
+ASSINATURA="$VERSAO-$DEB $(cat "$PATCH" "$AQUI/../pilhas/plank-pilhas.patch" 2>/dev/null | sha256sum | cut -d' ' -f1)"
 if [ -z "$SO_COMPILAR" ] && [ "${1:-}" != --forcar ] && [ -x $PREFIXO/bin/plank ] && [ "$(cat "$MARCA" 2>/dev/null)" = "$ASSINATURA" ]; then
   echo "plank $VERSAO com os menus do projeto já instalado"; exit 0
 fi
@@ -58,6 +58,9 @@ for p in 0001_changed-plank-positioning-according-to-workarea 0002_fix_disappear
   patch -d "$F" -p1 -s < "$F/debian/patches/$p.patch"
 done
 patch -d "$F" -p1 -s < "$PATCH"
+# Pilhas na Dock: clique sem pular e o menu do macbook-pilha nos lançadores macbook-pilha-*.desktop
+PILHAS=$AQUI/../pilhas/plank-pilhas.patch
+[ -f "$PILHAS" ] && patch -d "$F" -p1 -s < "$PILHAS"
 
 cd "$F"
 LOG=$T/compilar.log

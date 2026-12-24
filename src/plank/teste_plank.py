@@ -120,7 +120,10 @@ def marca_do_patch_instalado():
     if not REAL:
         return
     assert os.path.isfile(PATCH), 'sem ' + PATCH
-    sha = hashlib.sha256(ler(PATCH)).hexdigest()
+    # o mesmo que o compilar-plank.sh: sha256 do patch dos menus seguido do das Pilhas, se existir
+    pilhas = os.path.join(os.path.dirname(os.path.abspath(PATCH)), '..', 'pilhas', 'plank-pilhas.patch')
+    dados = ler(PATCH) + (ler(pilhas) if os.path.isfile(pilhas) else b'')
+    sha = hashlib.sha256(dados).hexdigest()
     marca = open(LIBDIR + '/.instalado').read().strip()
     assert marca.endswith(sha), 'instalado com outro patch: ' + marca
 
