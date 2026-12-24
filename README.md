@@ -10,7 +10,7 @@ Faz parte do **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, que dá o jei
 
 ## O que faz
 
-- Patch sobre o plank do Ubuntu: menu com Opções (Manter na Dock, Abrir ao Iniciar Sessão, Mostrar no Finder), Mostrar Todas as Janelas, Ocultar e Encerrar
+- Patch sobre o plank do Ubuntu: menu com Opções (Manter na Dock, Abrir ao Iniciar Sessão, Mostrar no Celeiro), Mostrar Todas as Janelas, Ocultar e Encerrar
 - Compilado na instalação; o plank original fica de reserva
 - Tamanho, ampliação, posição e ocultar em Ajustes ▸ Mesa e Dock
 

@@ -163,7 +163,7 @@ diff -ruN a/lib/Items/ApplicationDockItem.vala b/lib/Items/ApplicationDockItem.v
 +			return d;
 +		}
 +		
-+		// "no Finder" / "na Bússola": nome e gênero (chave.genero=m|f) vêm do mesmo pacote
++		// "no Finder" / "no Celeiro": nome e gênero (chave.genero=m|f) vêm do mesmo pacote
 +		public static string marca_com (string prep, string chave, string padrao, bool feminino_padrao)
 +		{
 +			if (marca_ativa == null) {
@@ -420,7 +420,7 @@ diff -ruN a/lib/Items/ApplicationDockItem.vala b/lib/Items/ApplicationDockItem.v
 +				abrir_sessao.activate.connect (alternar_autostart);
 +				sub.append (abrir_sessao);
 +				
-+				var mostrar = new Gtk.MenuItem.with_label ("Mostrar " + marca_com ("no", "finder", "Bússola", true));
++				var mostrar = new Gtk.MenuItem.with_label ("Mostrar " + marca_com ("no", "finder", "Celeiro", false));
 +				mostrar.activate.connect (mostrar_no_finder);
 +				sub.append (mostrar);
 +			}
@@ -482,7 +482,7 @@ diff -ruN a/lib/Items/ApplicationDockItem.vala b/lib/Items/ApplicationDockItem.v
 -				item.activate.connect (() => WindowControl.close_all (App, event_time));
 -				items.add (item);
 +			if (finder) {
-+				var nova = new Gtk.MenuItem.with_label ("Nova Janela " + marca_com ("do", "finder", "Bússola", true));
++				var nova = new Gtk.MenuItem.with_label ("Nova Janela " + marca_com ("do", "finder", "Celeiro", false));
 +				nova.activate.connect (() => executar ({ "arquivos" }));
 +				items.add (nova);
  			}
@@ -706,7 +706,7 @@ diff -ruN a/lib/Items/FileDockItem.vala b/lib/Items/FileDockItem.vala
 -				System.get_default ().open (OwnedFile.get_parent ());
 -				ClickedAnimation = AnimationType.BOUNCE;
 -				LastClicked = GLib.get_monotonic_time ();
-+			var mostrar = new Gtk.MenuItem.with_label ("Mostrar " + ApplicationDockItem.marca_com ("no", "finder", "Bússola", true));
++			var mostrar = new Gtk.MenuItem.with_label ("Mostrar " + ApplicationDockItem.marca_com ("no", "finder", "Celeiro", false));
 +			mostrar.activate.connect (() => {
 +				try {
 +					Process.spawn_async (null, { "arquivos", OwnedFile.get_path () ?? OwnedFile.get_uri () }, null,

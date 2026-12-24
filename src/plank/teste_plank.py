@@ -79,8 +79,8 @@ def menu_do_finder():
 
 @caso
 def nomes_da_marca():
-    # "Mostrar no Finder" / "Mostrar na Bússola": o nome e o gênero vêm do pacote de marca ativo, em tempo de execução
-    tem(ler(LIB), '/etc/pomar/marca', '/usr/local/share/pomar/marca/', 'POMAR_MARCA_DIR', '.genero', 'finder', 'Bússola')
+    # "Mostrar no Finder" / "Mostrar no Celeiro": o nome e o gênero vêm do pacote de marca ativo, em tempo de execução
+    tem(ler(LIB), '/etc/pomar/marca', '/usr/local/share/pomar/marca/', 'POMAR_MARCA_DIR', '.genero', 'finder', 'Celeiro')
     for velho in ('Mostrar no Finder', 'Nova Janela do Finder'):
         assert velho.encode() not in ler(LIB), f'texto fixo da marca na biblioteca: {velho}'
 
