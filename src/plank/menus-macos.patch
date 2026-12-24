@@ -128,7 +128,7 @@ diff -ruN a/lib/DragManager.vala b/lib/DragManager.vala
 diff -ruN a/lib/Items/ApplicationDockItem.vala b/lib/Items/ApplicationDockItem.vala
 --- a/lib/Items/ApplicationDockItem.vala	2018-03-01 06:05:20.000000000 -0300
 +++ b/lib/Items/ApplicationDockItem.vala	2026-12-23 20:44:59.785835443 -0300
-@@ -390,97 +390,422 @@
+@@ -390,97 +390,424 @@
  			return window_name;
  		}
  		
@@ -163,8 +163,8 @@ diff -ruN a/lib/Items/ApplicationDockItem.vala b/lib/Items/ApplicationDockItem.v
 +			return d;
 +		}
 +		
-+		// "no Finder" / "no Celeiro": nome e gênero (chave.genero=m|f) vêm do mesmo pacote
-+		public static string marca_com (string prep, string chave, string padrao, bool feminino_padrao)
++		// "no Finder" / "nos Arquivos": nome e gênero (chave.genero=m|f|mp|fp) vêm do mesmo pacote
++		public static string marca_com (string prep, string chave, string padrao, string genero_padrao)
 +		{
 +			if (marca_ativa == null) {
 +				string? dir = Environment.get_variable ("POMAR_MARCA_DIR");
@@ -183,19 +183,21 @@ diff -ruN a/lib/Items/ApplicationDockItem.vala b/lib/Items/ApplicationDockItem.v
 +				marca_pomar = ler_nomes (MARCA_BASE + "pomar/nomes");
 +			}
 +			string valor = padrao;
-+			bool feminino = feminino_padrao;
++			string genero = genero_padrao;
 +			foreach (var d in new Gee.HashMap<string,string>[] { marca_ativa, marca_pomar }) {
 +				if (d.has_key (chave)) {
 +					valor = d[chave];
-+					feminino = d[chave + ".genero"] == "f";
++					genero = d.has_key (chave + ".genero") ? d[chave + ".genero"] : "m";
 +					break;
 +				}
 +			}
++			bool feminino = genero == "f" || genero == "fp";
++			string plural = (genero == "mp" || genero == "fp") ? "s" : "";
 +			string p = prep;
 +			if (prep == "no")
-+				p = feminino ? "na" : "no";
++				p = (feminino ? "na" : "no") + plural;
 +			else if (prep == "do")
-+				p = feminino ? "da" : "do";
++				p = (feminino ? "da" : "do") + plural;
 +			return p + " " + valor;
 +		}
 +		
@@ -420,7 +422,7 @@ diff -ruN a/lib/Items/ApplicationDockItem.vala b/lib/Items/ApplicationDockItem.v
 +				abrir_sessao.activate.connect (alternar_autostart);
 +				sub.append (abrir_sessao);
 +				
-+				var mostrar = new Gtk.MenuItem.with_label ("Mostrar " + marca_com ("no", "finder", "Celeiro", false));
++				var mostrar = new Gtk.MenuItem.with_label ("Mostrar " + marca_com ("no", "finder", "Arquivos", "mp"));
 +				mostrar.activate.connect (mostrar_no_finder);
 +				sub.append (mostrar);
 +			}
@@ -482,7 +484,7 @@ diff -ruN a/lib/Items/ApplicationDockItem.vala b/lib/Items/ApplicationDockItem.v
 -				item.activate.connect (() => WindowControl.close_all (App, event_time));
 -				items.add (item);
 +			if (finder) {
-+				var nova = new Gtk.MenuItem.with_label ("Nova Janela " + marca_com ("do", "finder", "Celeiro", false));
++				var nova = new Gtk.MenuItem.with_label ("Nova Janela " + marca_com ("do", "finder", "Arquivos", "mp"));
 +				nova.activate.connect (() => executar ({ "arquivos" }));
 +				items.add (nova);
  			}
@@ -623,7 +625,7 @@ diff -ruN a/lib/Items/ApplicationDockItem.vala b/lib/Items/ApplicationDockItem.v
  			return items;
  		}
  		
-@@ -489,7 +814,7 @@
+@@ -489,7 +816,7 @@
  		 */
  		public override string get_drop_text ()
  		{
@@ -706,7 +708,7 @@ diff -ruN a/lib/Items/FileDockItem.vala b/lib/Items/FileDockItem.vala
 -				System.get_default ().open (OwnedFile.get_parent ());
 -				ClickedAnimation = AnimationType.BOUNCE;
 -				LastClicked = GLib.get_monotonic_time ();
-+			var mostrar = new Gtk.MenuItem.with_label ("Mostrar " + ApplicationDockItem.marca_com ("no", "finder", "Celeiro", false));
++			var mostrar = new Gtk.MenuItem.with_label ("Mostrar " + ApplicationDockItem.marca_com ("no", "finder", "Arquivos", "mp"));
 +			mostrar.activate.connect (() => {
 +				try {
 +					Process.spawn_async (null, { "arquivos", OwnedFile.get_path () ?? OwnedFile.get_uri () }, null,

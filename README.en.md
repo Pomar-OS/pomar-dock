@@ -10,7 +10,7 @@ Part of **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, which brings the M
 
 ## What it does
 
-- A patch on Ubuntu's plank: a menu with Options (Keep in Dock, Open at Login, Show in Celeiro), Show All Windows, Hide and Quit
+- A patch on Ubuntu's plank: a menu with Options (Keep in Dock, Open at Login, Show in Files), Show All Windows, Hide and Quit
 - Built during the install; the original plank is kept as a fallback
 - Size, magnification, position and auto-hide in Settings ▸ Desktop & Dock
 
