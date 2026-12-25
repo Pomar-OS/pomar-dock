@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Testes do plank compilado com os menus do macOS (compilar-plank.sh). Roda no Mac.
+# Testes da Dock do Pomar: plank-reloaded compilado com os patches do projeto (compilar-plank.sh). Roda no Mac.
 # Confere a instalação em /usr/local (com o plank do apt de reserva) e os textos dos menus no binário.
 # RAIZ=<dir> testa uma instalação em DESTDIR (compilar-plank.sh --so-compilar) em vez de /.
 # SO=<parte do nome> filtra os casos; DEPURAR=1 mostra o traceback das falhas.
@@ -63,7 +63,8 @@ def apt_nao_usa_a_nossa_libplank():
 def versao():
     env = dict(os.environ, LD_LIBRARY_PATH=RAIZ + LIBDIR) if not REAL else None
     out = rodar(BIN, '--version', env=env)
-    assert '0.11.89' in out.stdout + out.stderr, out.stdout + out.stderr
+    v = re.search(r'^VERSAO=(\S+)', open(os.path.join(AQUI, 'compilar-plank.sh')).read(), re.M).group(1)
+    assert v in out.stdout + out.stderr, f'esperava {v}: ' + out.stdout + out.stderr
 
 @caso
 def menu_de_app_aberto():
@@ -71,7 +72,8 @@ def menu_de_app_aberto():
 
 @caso
 def menu_de_app_fechado():
-    tem(ler(LIB), 'Remover do Dock', 'Manter no Dock', 'Abrir ao Iniciar Sessão', 'Mostrar ', 'Abrir')
+    # "Remover do/da Dock", "Manter no/na Dock": artigo e nome vêm da marca (chave dock)
+    tem(ler(LIB), 'Remover ', 'Manter ', 'Abrir ao Iniciar Sessão', 'Mostrar ', 'Abrir', 'Atribuir a', 'Todas as Mesas', 'Esta Mesa')
 
 @caso
 def menu_do_finder():
@@ -81,7 +83,8 @@ def menu_do_finder():
 def nomes_da_marca():
     # "Mostrar no Finder" / "Mostrar nos Arquivos": o nome e o gênero vêm do pacote de marca ativo, em tempo de execução
     tem(ler(LIB), '/etc/pomar/marca', '/usr/local/share/pomar/marca/', 'POMAR_MARCA_DIR', '.genero', 'finder', 'Arquivos')
-    for velho in ('Mostrar no Finder', 'Nova Janela do Finder'):
+    tem(ler(LIB), 'dock', 'Dock')
+    for velho in ('Mostrar no Finder', 'Nova Janela do Finder', 'Manter no Dock', 'Remover do Dock'):
         assert velho.encode() not in ler(LIB), f'texto fixo da marca na biblioteca: {velho}'
 
 @caso
@@ -94,25 +97,42 @@ def acoes_ligadas_ao_sistema():
 def menu_do_dock():
     tem(ler(LIB), 'Ativar Ocultação', 'Desativar Ocultação', 'Ativar Ampliação', 'Desativar Ampliação',
         'Posição na Tela', 'Esquerda', 'Embaixo', 'Direita', 'Minimizar Usando', 'Efeito Gênio',
-        'Efeito de Escala', 'Ajustes do Dock…', 'kcm_macbook_dock')
+        'Efeito de Escala', 'Ajustes ', 'kcm_macbook_dock')
 
 @caso
 def sem_textos_em_ingles_nos_menus():
     nao_tem(ler(LIB), '_Keep in Dock', '_Close All', 'Open Containing _Folder', '_Open in File Browser',
             'Get _Help Online...', '_Translate This Application...', 'Drop to open with %s',
-            'Drop applications or files here', 'Drop to add to dock')
+            'Drop applications or files here', 'Drop to add to dock', '_View Options', '_Close All')
 
 @caso
 def menu_da_lixeira():
     d = ler(LIXEIRA)
     tem(d, 'Abrir', 'Esvaziar Lixeira', 'Lixeira', 'Mover para a Lixeira', 'Cancelar',
         'Tem certeza de que deseja apagar permanentemente os itens da Lixeira?')
-    nao_tem(d, '_Open Trash', 'Empty _Trash', 'Restore Files', 'No items in Trash', 'Drop to move to Trash')
+    nao_tem(d, '_Open Trash', 'Empty _Trash', 'No items in Trash', 'Drop to move to Trash')
+
+@caso
+def sons_da_dock():
+    # "puf" ao tirar um item da Dock; papel amassado ao soltar na Lixeira e o som de Esvaziar Lixeira
+    tem(ler(LIB), 'macbook-som', 'dock-poof')
+    tem(ler(LIXEIRA), 'macbook-som', 'trash-move', 'trash-empty')
+
+@caso
+def recursos_do_macos():
+    # recursos-macos.patch: ajustes próprios, apps recentes, separadores, selo, pulo
+    tem(ler(LIB), 'pomar-dock.conf', 'recentes', 'animar', 'indicadores', 'minimizar-no-icone', 'pomar-dock',
+        'POMAR_DOCK_CONF', 'POMAR_DOCK_RECENTES')
+
+@caso
+def e_o_plank_reloaded():
+    # o fork ativo (zquestz/plank-reloaded), não o plank 0.11.89 do Ubuntu
+    tem(ler(LIB), 'plank-reloaded')
 
 @caso
 def todos_os_docklets():
     achados = {os.path.basename(p) for p in glob.glob(RAIZ + LIBDIR + '/plank/docklets/*.so')}
-    for d in ('trash', 'applications', 'clock', 'desktop'):
+    for d in ('trash', 'applications', 'clock', 'desktop', 'separator'):
         assert 'libdocklet-%s.so' % d in achados, 'falta o docklet ' + d
 
 @caso
@@ -120,12 +140,21 @@ def marca_do_patch_instalado():
     if not REAL:
         return
     assert os.path.isfile(PATCH), 'sem ' + PATCH
-    # o mesmo que o compilar-plank.sh: sha256 do patch dos menus seguido do das Pilhas, se existir
-    pilhas = os.path.join(os.path.dirname(os.path.abspath(PATCH)), '..', 'pilhas', 'plank-pilhas.patch')
-    dados = ler(PATCH) + (ler(pilhas) if os.path.isfile(pilhas) else b'')
+    # o mesmo que o compilar-plank.sh: sha256 dos patches, na ordem (menus, Pilhas, sons, recursos, itens escondidos)
+    pasta = os.path.dirname(os.path.abspath(PATCH))
+    outros = (os.path.join(pasta, '..', 'pilhas', 'plank-pilhas.patch'), os.path.join(pasta, 'sons.patch'),
+              os.path.join(pasta, 'recursos-macos.patch'), os.path.join(pasta, 'itens-escondidos.patch'))
+    dados = ler(PATCH) + b''.join(ler(f) for f in outros)
     sha = hashlib.sha256(dados).hexdigest()
     marca = open(LIBDIR + '/.instalado').read().strip()
     assert marca.endswith(sha), 'instalado com outro patch: ' + marca
+
+@caso
+def remover_item_escondido_avisa_o_controlador():
+    # itens-escondidos.patch: sem o aviso, tirar um item invisível deixava ponteiro solto no DockController (SIGSEGV)
+    p = ler(os.path.join(os.path.dirname(os.path.abspath(PATCH)), 'itens-escondidos.patch')).decode()
+    assert 'pomar_lista_mudou = true;' in p and '|| pomar_lista_mudou' in p
+
 
 @caso
 def path_da_sessao_acha_o_compilado():

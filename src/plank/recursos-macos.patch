@@ -1,0 +1,721 @@
+# Recursos da Dock do macOS (Pomar), depois dos outros patches: seção de apps recentes com separadores,
+# selo vermelho (LauncherEntry), pulo até a janela abrir e ao pedir atenção, indicadores e minimizar no ícone
+# conforme ~/.config/pomar-dock.conf (macbook-dock / Ajustes ▸ Mesa e Dock). Código novo em lib/Services/PomarDock.vala.
+diff --git a/lib/DockRenderer.vala b/lib/DockRenderer.vala
+index 7249d22..b6f77d3 100644
+--- a/lib/DockRenderer.vala
++++ b/lib/DockRenderer.vala
+@@ -103,6 +103,13 @@ namespace Plank {
+       benchmark = new Gee.ArrayList<string> ();
+ #endif
+       controller.prefs.notify.connect (prefs_changed);
++      // Pomar: ajustes próprios (indicadores, recentes, minimizar no ícone) valem na hora
++      PomarDock.get_default ().mudou.connect (() => {
++        reset_item_buffers ();
++        if (controller.window != null)
++          controller.window.update_icon_regions ();
++        animated_draw ();
++      });
+ 
+       gtk_theme_name_changed_handler_id = Gtk.Settings.get_default ().notify["gtk-theme-name"].connect (gtk_theme_name_changed);
+ 
+@@ -462,6 +469,8 @@ namespace Plank {
+ #endif
+       }
+ 
++      pomar_separadores (item_cr);
++
+       // draw items-shadow-layer
+       main_cr.set_source_surface (shadow_buffer.Internal, x_offset, y_offset);
+       main_cr.paint ();
+@@ -568,12 +577,20 @@ namespace Plank {
+       if (item.ClickedAnimation != AnimationType.NONE) {
+         var max_click_time = item.ClickedAnimation == AnimationType.BOUNCE ? theme.LaunchBounceTime * 1000 : theme.ClickTime * 1000;
+         var click_time = int64.max (0LL, frame_time - item.LastClicked);
++        // Pomar: enquanto o app abre, o pulo se repete; quando a janela aparece, o ciclo em curso termina
++        if (item.ClickedAnimation == AnimationType.BOUNCE && max_click_time > 0 && click_time >= max_click_time
++            && click_time < POMAR_ABRIR_MAX + max_click_time && !item.pomar_pulo_fim && PomarDock.animar) {
++          var fase = click_time % max_click_time;
++          if (!pomar_abrindo (item, frame_time))
++            item.pomar_terminar_pulo (frame_time - fase);
++          click_time = fase;
++        }
+         if (click_time < max_click_time) {
+           var click_animation_progress = click_time / (double) max_click_time;
+ 
+           switch (item.ClickedAnimation) {
+           case AnimationType.BOUNCE:
+-            if (screen_is_composited)
++            if (screen_is_composited && PomarDock.animar)
+               y_offset += position_manager.LaunchBounceHeight * easing_bounce (click_time, max_click_time, 2);
+             break;
+           case AnimationType.DARKEN:
+@@ -635,10 +652,15 @@ namespace Plank {
+ 
+       // bounce icon on urgent state - only check if state flag is set
+       if ((item.State & ItemState.URGENT) != 0 && screen_is_composited && show_notifications) {
+-        var urgent_duration = theme.UrgentBounceTime * 1000;
++        // Pomar: pula em ciclos (o tema do Mac traz UrgentBounceTime=0), no máximo da altura do ícone
++        var urgent_duration = (theme.UrgentBounceTime > 0 ? theme.UrgentBounceTime : POMAR_URGENTE_PULO) * 1000;
+         var urgent_time = int64.max (0LL, frame_time - item.LastUrgent);
++        var ciclo = (int64) POMAR_URGENTE_CICLO * 1000;
++        if (urgent_time < ciclo * POMAR_URGENTE_VEZES)
++          urgent_time = urgent_time % ciclo;
++        var altura = int.min (position_manager.UrgentBounceHeight, (int) icon_size);
+         if (urgent_time < urgent_duration)
+-          y_offset += position_manager.UrgentBounceHeight * easing_bounce (urgent_time, urgent_duration, 1.0);
++          y_offset += altura * easing_bounce (urgent_time, urgent_duration, 1.0);
+       }
+ 
+       // animate addition/removal
+@@ -872,7 +894,7 @@ namespace Plank {
+         cr.restore ();
+ 
+       // draw indicators
+-      if (draw_value.show_indicator)
++      if (draw_value.show_indicator && PomarDock.indicadores)
+         draw_indicator_state (cr, draw_value.hover_region, item.Indicator, item.State);
+     }
+ 
+@@ -917,9 +939,13 @@ namespace Plank {
+         urgent_color.add_hue (theme.UrgentHueShift);
+       }
+ 
+-      // draw item's count
+-      if (item.CountVisible)
+-        theme.draw_item_count (surface, icon_size, urgent_color, item.Count);
++      // draw item's count (Pomar: sem cor no tema, o selo vermelho do macOS)
++      if (item.CountVisible) {
++        if (theme.BadgeColor.equal ({ 0.0, 0.0, 0.0, 0.0 }))
++          pomar_selo (surface, icon_size, item.Count);
++        else
++          theme.draw_item_count (surface, icon_size, urgent_color, item.Count);
++      }
+ 
+       // draw item's progress
+       if (item.ProgressVisible)
+@@ -928,6 +954,91 @@ namespace Plank {
+       return surface;
+     }
+ 
++    // Pomar: selo como o do macOS (pílula vermelha, número branco), no canto superior direito do ícone
++    void pomar_selo (Surface surface, int icon_size, int64 count) {
++      unowned Cairo.Context cr = surface.Context;
++      var texto = (count > 9999 ? "9999+" : count.to_string ());
++      var h = Math.round (icon_size * 0.40);
++      var layout = new Pango.Layout (Gdk.pango_context_get ());
++      var fonte = Pango.FontDescription.from_string ("Sans Bold");
++      fonte.set_absolute_size ((int) (h * 0.62 * Pango.SCALE));
++      layout.set_font_description (fonte);
++      layout.set_text (texto, -1);
++      Pango.Rectangle tinta, logico;
++      layout.get_pixel_extents (out tinta, out logico);
++      var w = double.max (h, logico.width + h * 0.55);
++      var x0 = (surface.Width - icon_size) / 2.0;
++      var y0 = (surface.Height - icon_size) / 2.0;
++      var x = x0 + icon_size - w + h * 0.12;
++      var y = y0 - h * 0.08;
++      if (x < x0)
++        x = x0;
++      var r = h / 2.0;
++      cr.save ();
++      cr.new_sub_path ();
++      cr.arc (x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
++      cr.arc (x + r, y + r, r, Math.PI / 2, 3 * Math.PI / 2);
++      cr.close_path ();
++      cr.set_source_rgba (1.0, 0.231, 0.188, 1.0);
++      cr.fill_preserve ();
++      cr.set_line_width (double.max (1.0, icon_size / 64.0));
++      cr.set_source_rgba (0.0, 0.0, 0.0, 0.18);
++      cr.stroke ();
++      cr.set_source_rgba (1.0, 1.0, 1.0, 1.0);
++      cr.move_to (x + (w - logico.width) / 2.0 - logico.x, y + (h - logico.height) / 2.0 - logico.y);
++      Pango.cairo_show_layout (cr, layout);
++      cr.restore ();
++    }
++
++    // Pomar: linha fina entre as seções da Dock, no meio do espaço deixado pelo PositionManager.pomar_vao
++    void pomar_separadores (Cairo.Context cr) {
++      unowned PositionManager pm = controller.position_manager;
++      var claro = controller.prefs.Theme.down ().contains ("light");
++      var horizontal = pm.is_horizontal_dock ();
++      unowned DockItem? anterior = null;
++      foreach (unowned DockItem item in current_items) {
++        if (!item.IsVisible || item.RemoveTime > 0)
++          continue;
++        if (anterior != null && PomarDock.separa (anterior, item)) {
++          var a = pm.get_draw_value_for_item (anterior);
++          var b = pm.get_draw_value_for_item (item);
++          cr.save ();
++          cr.set_line_width (1.0);
++          cr.set_source_rgba (claro ? 0.0 : 1.0, claro ? 0.0 : 1.0, claro ? 0.0 : 1.0, claro ? 0.22 : 0.30);
++          if (horizontal) {
++            var x = Math.round ((a.center.x + a.icon_size / 2.0 + b.center.x - b.icon_size / 2.0) / 2.0) + 0.5;
++            var y1 = background_rect.y + background_rect.height * 0.16;
++            var y2 = background_rect.y + background_rect.height * 0.84;
++            cr.move_to (x, y1);
++            cr.line_to (x, y2);
++          } else {
++            var y = Math.round ((a.center.y + a.icon_size / 2.0 + b.center.y - b.icon_size / 2.0) / 2.0) + 0.5;
++            var x1 = background_rect.x + background_rect.width * 0.16;
++            var x2 = background_rect.x + background_rect.width * 0.84;
++            cr.move_to (x1, y);
++            cr.line_to (x2, y);
++          }
++          cr.stroke ();
++          cr.restore ();
++        }
++        anterior = item;
++      }
++    }
++
++    // Pomar: o ícone pula até a janela do app aparecer (no máximo 10 s), como no macOS
++    const int64 POMAR_ABRIR_MAX = 10000000;
++    static bool pomar_abrindo (DockItem item, int64 agora) {
++      unowned ApplicationDockItem? a = (item as ApplicationDockItem);
++      if (a == null || a.is_pilha () || agora - item.LastClicked > POMAR_ABRIR_MAX)
++        return false;
++      return a.App == null || a.App.get_windows ().length () == 0;
++    }
++
++    // Pomar: pedido de atenção (urgente) pula em ciclos enquanto durar, até 10 vezes
++    const int POMAR_URGENTE_CICLO = 1100;
++    const int POMAR_URGENTE_PULO = 650;
++    const int POMAR_URGENTE_VEZES = 10;
++
+     [CCode (instance_pos = -1)]
+     Surface draw_item_background (int width, int height, Surface model, DockItem item) {
+       unowned PositionManager position_manager = controller.position_manager;
+@@ -1131,6 +1242,11 @@ namespace Plank {
+     }
+ 
+     inline bool item_animation_needed (DockItem item, int64 render_time) {
++      if (item.ClickedAnimation == AnimationType.BOUNCE && PomarDock.animar && pomar_abrindo (item, render_time))
++        return true;
++      if ((item.State & ItemState.URGENT) != 0 && show_notifications
++          && render_time - item.LastUrgent <= (int64) POMAR_URGENTE_CICLO * 1000 * POMAR_URGENTE_VEZES)
++        return true;
+       if (item.ClickedAnimation != AnimationType.NONE
+           && render_time - item.LastClicked <= (item.ClickedAnimation == AnimationType.BOUNCE ? theme.LaunchBounceTime : theme.ClickTime) * 1000)
+         return true;
+diff --git a/lib/DragManager.vala b/lib/DragManager.vala
+index 7b992e8..0d1aaf8 100644
+--- a/lib/DragManager.vala
++++ b/lib/DragManager.vala
+@@ -333,11 +333,18 @@ namespace Plank {
+           if (DragItem.can_be_removed ()) {
+             // Remove from dock
+             unowned ApplicationDockItem? app_item = (DragItem as ApplicationDockItem);
+-            if (app_item == null || !(app_item.is_running () || app_item.has_unity_info ())) {
++            if (app_item != null && app_item.pomar_recente) {
++              // App recente: sai da seção e da lista de recentes (não tem arquivo .dockitem)
++              PomarDock.get_default ().esquecer (app_item.Launcher);
+               DragItem.IsVisible = false;
+               DragItem.Container.remove (DragItem);
++            } else {
++              if (app_item == null || !(app_item.is_running () || app_item.has_unity_info ())) {
++                DragItem.IsVisible = false;
++                DragItem.Container.remove (DragItem);
++              }
++              DragItem.delete ();
+             }
+-            DragItem.delete ();
+ 
+             int x, y;
+             context.get_device ().get_position (null, out x, out y);
+diff --git a/lib/Items/ApplicationDockItem.vala b/lib/Items/ApplicationDockItem.vala
+index 6e74f02..8831ff2 100644
+--- a/lib/Items/ApplicationDockItem.vala
++++ b/lib/Items/ApplicationDockItem.vala
+@@ -43,6 +43,16 @@ namespace Plank {
+      */
+     public signal void pin_launcher ();
+ 
++    /**
++     * Pomar: app recente (fora da Dock e fechado), mostrado na seção de recentes como no macOS.
++     */
++    public bool pomar_recente { get; set; default = false; }
++
++    /**
++     * Pomar: pede para tirar o app da seção de recentes.
++     */
++    public signal void pomar_esquecer ();
++
+     /**
+      * Signal fired when the application associated with this item closes.
+      */
+@@ -1123,6 +1133,11 @@ namespace Plank {
+       var manter = item_manter_no_dock (!(this is TransientDockItem));
+       if (manter != null)
+         sub.append (manter);
++      if (pomar_recente && !is_running ()) {
++        var tirar = new Gtk.MenuItem.with_label ("Remover " + marca_com ("do", "dock", "Dock", "m"));
++        tirar.activate.connect (() => pomar_esquecer ());
++        sub.append (tirar);
++      }
+ 
+       var auto = arquivo_autostart ();
+       if (auto != null) {
+diff --git a/lib/Items/ApplicationDockItemProvider.vala b/lib/Items/ApplicationDockItemProvider.vala
+index 04928f0..81ce927 100644
+--- a/lib/Items/ApplicationDockItemProvider.vala
++++ b/lib/Items/ApplicationDockItemProvider.vala
+@@ -305,7 +305,7 @@ namespace Plank {
+         // Remove item which only exists because of the presence of
+         // this removed LauncherEntry interface
+         unowned TransientDockItem? transient_item = item as TransientDockItem;
+-        if (transient_item != null && transient_item.App == null)
++        if (transient_item != null && transient_item.App == null && !transient_item.pomar_recente)
+           remove (transient_item);
+ 
+         break;
+@@ -346,7 +346,7 @@ namespace Plank {
+         // Remove item which progress-bar/badge is gone and only existed
+         // because of the presence of this LauncherEntry interface
+         unowned TransientDockItem? transient_item = current_item as TransientDockItem;
+-        if (transient_item != null && transient_item.App == null
++        if (transient_item != null && transient_item.App == null && !transient_item.pomar_recente
+             && !(transient_item.has_unity_info ()))
+           remove (transient_item);
+ 
+diff --git a/lib/Items/DefaultApplicationDockItemProvider.vala b/lib/Items/DefaultApplicationDockItemProvider.vala
+index ec9a92d..c7c1f5b 100644
+--- a/lib/Items/DefaultApplicationDockItemProvider.vala
++++ b/lib/Items/DefaultApplicationDockItemProvider.vala
+@@ -161,6 +161,7 @@ namespace Plank {
+           unowned TransientDockItem? transient = (item as TransientDockItem);
+ 
+           item.IsAttached = (transient == null || transient.App == null || active_workspace == null
++                             || (transient.pomar_recente && !transient.is_running ())
+                              || WindowControl.has_window_on_workspace (transient.App, active_workspace, monitor));
+ 
+           if (update_indicator && item.IsAttached) {
+@@ -174,7 +175,8 @@ namespace Plank {
+         foreach (var item in internal_elements) {
+           unowned TransientDockItem? transient = (item as TransientDockItem);
+ 
+-          if (transient == null || transient.App == null) {
++          // Pomar: um app recente (fechado) continua na Dock
++          if (transient == null || transient.App == null || (transient.pomar_recente && !transient.is_running ())) {
+             item.IsAttached = true;
+           } else {
+             item.IsAttached = WindowControl.has_window (transient.App, monitor);
+@@ -213,12 +215,88 @@ namespace Plank {
+       Matcher.get_default ().set_favorites (favs);
+ 
+       match_running_applications ();
++      pomar_carregar_recentes ();
++
++      if (!pomar_conectado) {
++        pomar_conectado = true;
++        PomarDock.get_default ().mudou.connect (() => {
++          if (PomarDock.recentes)
++            pomar_carregar_recentes ();
++          pomar_aparar ();
++        });
++      }
++    }
++
++    // ---- Pomar: apps recentes (até 3 fora da Dock, depois dos apps fixos), como no macOS
++    bool pomar_conectado = false;
++
++    void pomar_carregar_recentes () {
++      if (!PomarDock.recentes || Prefs.PinnedOnly)
++        return;
++
++      var atuais = 0;
++      foreach (var e in internal_elements) {
++        unowned TransientDockItem? t = (e as TransientDockItem);
++        if (t != null && t.pomar_recente && !t.is_running ())
++          atuais++;
++      }
++
++      var novos = new Gee.ArrayList<DockElement> ();
++      foreach (var uri in PomarDock.get_default ().recentes_lista ()) {
++        if (atuais + novos.size >= PomarDock.MAX_RECENTES)
++          break;
++        if (item_for_uri (uri) != null || !PomarDock.pode_ser_recente (uri))
++          continue;
++        var t = new TransientDockItem.with_launcher (uri);
++        t.pomar_recente = true;
++        novos.add (t);
++      }
++      if (novos.size > 0)
++        add_all (novos);
++    }
++
++    // Tira os recentes que passam de 3 (os mais antigos) ou todos, com a opção desligada
++    void pomar_aparar () {
++      var lista = new Gee.ArrayList<TransientDockItem> ();
++      foreach (var e in internal_elements) {
++        unowned TransientDockItem? t = (e as TransientDockItem);
++        if (t != null && t.pomar_recente && !t.is_running ())
++          lista.add (t);
++      }
++      unowned PomarDock pd = PomarDock.get_default ();
++      lista.sort ((a, b) => pd.idade (a.Launcher) < pd.idade (b.Launcher) ? -1 : (pd.idade (a.Launcher) > pd.idade (b.Launcher) ? 1 : 0));
++
++      var sobra = new Gee.ArrayList<DockElement> ();
++      for (var i = 0; i < lista.size; i++)
++        if (!PomarDock.recentes || i >= PomarDock.MAX_RECENTES)
++          sobra.add (lista[i]);
++      if (sobra.size > 0)
++        remove_all (sobra);
++    }
++
++    // App fora da Dock fechou: fica como recente (se tiver lançador)
++    bool pomar_guardar_recente (TransientDockItem t) {
++      if (!PomarDock.recentes || Prefs.PinnedOnly || t.is_window () || t.is_pilha ()
++          || t.Launcher == null || t.Launcher == "" || !PomarDock.pode_ser_recente (t.Launcher))
++        return false;
++      t.pomar_recente = true;
++      PomarDock.get_default ().usado (t.Launcher);
++      pomar_aparar ();
++      internal_update_visible_elements (true);
++      return true;
++    }
++
++    void pomar_esquecer (ApplicationDockItem item) {
++      PomarDock.get_default ().esquecer (item.Launcher);
++      if (item is TransientDockItem && !item.is_running ())
++        remove (item);
+     }
+ 
+     protected override void app_opened (Bamf.Application app) {
+       unowned ApplicationDockItem? found = item_for_application (app);
+       if (found != null) {
+         found.App = app;
++        found.pomar_recente = false;
+         return;
+       }
+ 
+@@ -248,6 +326,9 @@ namespace Plank {
+     }
+ 
+     void app_closed (DockItem item) {
++      unowned TransientDockItem? recente = (item as TransientDockItem);
++      if (recente != null && pomar_guardar_recente (recente))
++        return;
+       if (item is TransientDockItem
+           && !(((TransientDockItem) item).has_unity_info ()))
+         remove (item);
+@@ -577,6 +658,7 @@ namespace Plank {
+       if (appitem != null) {
+         appitem.app_closed.connect (app_closed);
+         appitem.pin_launcher.connect (pin_item);
++        appitem.pomar_esquecer.connect (pomar_esquecer);
+ 
+         // Its state was set before it joined the dock, from all its windows
+         if (scope_tracking)
+@@ -598,6 +680,7 @@ namespace Plank {
+       if (appitem != null) {
+         appitem.app_closed.disconnect (app_closed);
+         appitem.pin_launcher.disconnect (pin_item);
++        appitem.pomar_esquecer.disconnect (pomar_esquecer);
+       }
+     }
+ 
+@@ -634,6 +717,8 @@ namespace Plank {
+       delay_items_monitor ();
+ 
+       if (item is TransientDockItem) {
++        // Fixado: sai da lista de recentes
++        PomarDock.get_default ().esquecer (item.Launcher);
+         var dockitem_file = Factory.item_factory.make_dock_item (item.Launcher, LaunchersDir);
+         if (dockitem_file != null) {
+           var new_item = new ApplicationDockItem.with_dockitem_file (dockitem_file);
+diff --git a/lib/Items/DockContainer.vala b/lib/Items/DockContainer.vala
+index b33f3ef..9efb9cc 100644
+--- a/lib/Items/DockContainer.vala
++++ b/lib/Items/DockContainer.vala
+@@ -352,7 +352,8 @@ namespace Plank {
+ 
+     bool check_anchor_item (DockElement element, DefaultApplicationDockItemProvider provider) {
+       if ((element is DockletItem && provider.Prefs.AnchorDocklets) ||
+-          (element is FileDockItem && provider.Prefs.AnchorFiles)) {
++          (element is FileDockItem && provider.Prefs.AnchorFiles) ||
++          (element is ApplicationDockItem && ((ApplicationDockItem) element).is_pilha ())) {
+         return true;
+       }
+ 
+diff --git a/lib/Items/DockElement.vala b/lib/Items/DockElement.vala
+index 5fa23b4..f12d85d 100644
+--- a/lib/Items/DockElement.vala
++++ b/lib/Items/DockElement.vala
+@@ -126,6 +126,17 @@ namespace Plank {
+     public void clicked (PopupButton button, Gdk.ModifierType mod, uint32 event_time) {
+       ClickedAnimation = on_clicked (button, mod, event_time);
+       LastClicked = GLib.get_monotonic_time ();
++      pomar_pulo_fim = false;
++    }
++
++    /**
++     * Pomar: o app abriu; o ciclo do pulo em curso termina e o pulo para.
++     */
++    public bool pomar_pulo_fim { get; private set; default = false; }
++
++    public void pomar_terminar_pulo (int64 inicio_do_ciclo) {
++      LastClicked = inicio_do_ciclo;
++      pomar_pulo_fim = true;
+     }
+ 
+     /**
+diff --git a/lib/Items/TransientDockItem.vala b/lib/Items/TransientDockItem.vala
+index 16e956c..f0e9211 100644
+--- a/lib/Items/TransientDockItem.vala
++++ b/lib/Items/TransientDockItem.vala
+@@ -87,7 +87,8 @@ namespace Plank {
+      * {@inheritDoc}
+      */
+     public override bool can_be_removed () {
+-      return false;
++      // Pomar: um app recente (fechado) sai da Dock ao ser arrastado para fora
++      return pomar_recente && !is_running ();
+     }
+ 
+     /**
+diff --git a/lib/PositionManager.vala b/lib/PositionManager.vala
+index fab78ab..0642e2a 100644
+--- a/lib/PositionManager.vala
++++ b/lib/PositionManager.vala
+@@ -1028,6 +1028,24 @@ namespace Plank {
+       controller.renderer.animated_draw ();
+     }
+ 
++    // Pomar: espaço do separador entre as seções da Dock (cerca de 1/4 de ícone a mais que o normal)
++    public int pomar_vao () {
++      return ItemPadding + (int) Math.round (IconSize / 4.0);
++    }
++
++    // Pomar: com "minimizar no ícone" desligado, a janela vai para o fim da Dock (antes das pilhas e da Lixeira)
++    unowned DockItem pomar_alvo_minimizar (ApplicationDockItem item) {
++      if (PomarDock.minimizar_no_icone)
++        return item;
++      unowned DockItem? alvo = null;
++      foreach (unowned DockItem i in controller.VisibleItems)
++        if (PomarDock.no_fim (i)) {
++          alvo = i;
++          break;
++        }
++      return alvo ?? item;
++    }
++
+     int get_items_width (Gee.ArrayList<unowned DockItem> items) {
+       int width = items.size * IconSize;
+ 
+@@ -1039,6 +1057,8 @@ namespace Plank {
+         // If either current item or next item is a separator, use SeparatorPadding
+         if (item.is_separator () || next.is_separator ()) {
+           width += SeparatorPadding;
++        } else if (PomarDock.separa (item, next)) {
++          width += pomar_vao ();
+         } else {
+           width += ItemPadding;
+         }
+@@ -1576,6 +1596,8 @@ namespace Plank {
+             padding = SeparatorPadding;
+           } else if (items[idx + 1].is_separator ()) {
+             padding = SeparatorPadding;
++          } else if (PomarDock.separa (item, items[idx + 1])) {
++            padding = pomar_vao ();
+           }
+           center.x += icon_size + padding;
+         }
+@@ -2307,7 +2329,7 @@ namespace Plank {
+      * @return icon geometry for the given application-dockitem
+      */
+     public Gdk.Rectangle get_icon_geometry (ApplicationDockItem item, bool for_hidden) {
+-      var draw_value = get_draw_value_for_item (item);
++      var draw_value = get_draw_value_for_item (pomar_alvo_minimizar (item));
+ 
+       window_scale_factor = controller.window.get_window ().get_scale_factor ();
+ 
+diff --git a/lib/Services/PomarDock.vala b/lib/Services/PomarDock.vala
+new file mode 100644
+index 0000000..d3d3c23
+--- /dev/null
++++ b/lib/Services/PomarDock.vala
+@@ -0,0 +1,171 @@
++//
++// Pomar: ajustes da Dock que o plank não tem (Ajustes ▸ Mesa e Dock, programa macbook-dock).
++// Arquivo ~/.config/pomar-dock.conf, grupo [Dock]:
++//   recentes=true            "Mostrar apps sugeridos e recentes na Dock" (até 3 apps fora da Dock)
++//   animar=true              "Animar ao abrir apps" (o ícone pula até a janela aparecer)
++//   indicadores=true         "Mostrar indicadores de apps abertos"
++//   minimizar-no-icone=true  "Minimizar janelas no ícone do app" (falso: a janela vai para o fim da Dock)
++// Os apps recentes ficam em ~/.local/state/pomar-dock/recentes (um lançador por linha, o mais novo primeiro).
++// Lido na hora e de novo quando o arquivo muda (FileMonitor), sem reiniciar a Dock; a lista de recentes é relida junto.
++//
++
++namespace Plank {
++  public class PomarDock : GLib.Object {
++    public const int MAX_RECENTES = 3;
++    const int GUARDAR_RECENTES = 10;
++
++    public static bool recentes = true;
++    public static bool animar = true;
++    public static bool indicadores = true;
++    public static bool minimizar_no_icone = true;
++
++    static PomarDock? instancia = null;
++    FileMonitor? monitor = null;
++    Gee.ArrayList<string> lista = new Gee.ArrayList<string> ();
++
++    // Avisa a Dock quando o arquivo de ajustes muda
++    public signal void mudou ();
++
++    public static unowned PomarDock get_default () {
++      if (instancia == null)
++        instancia = new PomarDock ();
++      return instancia;
++    }
++
++    PomarDock () {
++      ler ();
++      ler_recentes ();
++      try {
++        monitor = arquivo ().monitor_file (FileMonitorFlags.NONE, null);
++        monitor.changed.connect ((f, o, ev) => {
++          if (ev == FileMonitorEvent.CHANGES_DONE_HINT || ev == FileMonitorEvent.CREATED || ev == FileMonitorEvent.DELETED) {
++            ler ();
++            ler_recentes ();   // a lista também pode ter sido trocada (Restaurar, testes)
++            mudou ();
++          }
++        });
++      } catch (Error e) {
++        warning ("pomar-dock.conf: %s", e.message);
++      }
++    }
++
++    public static File arquivo () {
++      string? f = Environment.get_variable ("POMAR_DOCK_CONF");
++      if (f != null && f != "")
++        return File.new_for_path (f);
++      return File.new_for_path (Path.build_filename (Environment.get_user_config_dir (), "pomar-dock.conf"));
++    }
++
++    static File arquivo_recentes () {
++      string? f = Environment.get_variable ("POMAR_DOCK_RECENTES");
++      if (f != null && f != "")
++        return File.new_for_path (f);
++      return File.new_for_path (Path.build_filename (Environment.get_user_state_dir (), "pomar-dock", "recentes"));
++    }
++
++    static bool booleano (KeyFile kf, string chave, bool padrao) {
++      try {
++        if (kf.has_key ("Dock", chave))
++          return kf.get_boolean ("Dock", chave);
++      } catch (Error e) {}
++      return padrao;
++    }
++
++    void ler () {
++      var kf = new KeyFile ();
++      try {
++        kf.load_from_file (arquivo ().get_path (), KeyFileFlags.NONE);
++      } catch (Error e) {}
++      recentes = booleano (kf, "recentes", true);
++      animar = booleano (kf, "animar", true);
++      indicadores = booleano (kf, "indicadores", true);
++      minimizar_no_icone = booleano (kf, "minimizar-no-icone", true);
++    }
++
++    void ler_recentes () {
++      lista.clear ();
++      try {
++        string texto;
++        FileUtils.get_contents (arquivo_recentes ().get_path (), out texto);
++        foreach (unowned string l in texto.split ("\n")) {
++          var u = l.strip ();
++          if (u != "" && !lista.contains (u))
++            lista.add (u);
++        }
++      } catch (Error e) {}
++    }
++
++    void gravar_recentes () {
++      var f = arquivo_recentes ();
++      try {
++        DirUtils.create_with_parents (f.get_parent ().get_path (), 0700);
++        var sb = new StringBuilder ();
++        for (var i = 0; i < lista.size && i < GUARDAR_RECENTES; i++)
++          sb.append (lista[i]).append_c ('\n');
++        FileUtils.set_contents (f.get_path (), sb.str);
++      } catch (Error e) {
++        warning ("recentes: %s", e.message);
++      }
++    }
++
++    // Os lançadores recentes, o mais novo primeiro
++    public Gee.List<string> recentes_lista () {
++      return lista.read_only_view;
++    }
++
++    public void usado (string? lancador) {
++      if (lancador == null || lancador == "")
++        return;
++      lista.remove (lancador);
++      lista.insert (0, lancador);
++      gravar_recentes ();
++    }
++
++    public void esquecer (string? lancador) {
++      if (lancador != null && lista.remove (lancador))
++        gravar_recentes ();
++    }
++
++    // Posição na lista (menor = mais novo); fora da lista: o fim
++    public int idade (string? lancador) {
++      var i = (lancador == null ? -1 : lista.index_of (lancador));
++      return i < 0 ? int.MAX : i;
++    }
++
++    // Só apps de verdade: o lançador existe e aparece no menu (NoDisplay/Hidden ficam de fora, como ajudantes e
++    // painéis residentes); o Finder (arquivos.desktop) sempre está na Dock
++    public static bool pode_ser_recente (string uri) {
++      var f = File.new_for_uri (uri);
++      var caminho = f.get_path ();
++      if (caminho == null || !f.query_exists () || caminho.has_suffix ("/arquivos.desktop"))
++        return false;
++      try {
++        var kf = new KeyFile ();
++        kf.load_from_file (caminho, KeyFileFlags.NONE);
++        foreach (var chave in new string[] { "NoDisplay", "Hidden" })
++          if (kf.has_key ("Desktop Entry", chave) && kf.get_boolean ("Desktop Entry", chave))
++            return false;
++      } catch (Error e) {
++        return false;
++      }
++      return true;
++    }
++
++    // ---- Seções da Dock, como no macOS: apps fixos | recentes e abertos | pilhas, pastas e Lixeira
++    public static bool no_fim (DockElement e) {
++      if (e is DockletItem || e is FileDockItem)
++        return true;
++      unowned ApplicationDockItem? a = (e as ApplicationDockItem);
++      return a != null && a.is_pilha ();
++    }
++
++    // Há um separador entre a e b (b começa uma seção nova)
++    public static bool separa (DockElement a, DockElement b) {
++      if (no_fim (b))
++        return !no_fim (a);
++      if (no_fim (a))
++        return false;
++      return (b is TransientDockItem) && !(a is TransientDockItem);
++    }
++  }
++}
+diff --git a/lib/meson.build b/lib/meson.build
+index f32a1b9..6e60d9e 100644
+--- a/lib/meson.build
++++ b/lib/meson.build
+@@ -43,6 +43,7 @@ plank_lib_sources = [
+   'Services/Logger.vala',
+   'Services/Helpers.vala',
+   'Services/Paths.vala',
++  'Services/PomarDock.vala',
+   'Services/Preferences.vala',
+   'Services/Settings.vala',
+   'Services/System.vala',

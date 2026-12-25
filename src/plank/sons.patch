@@ -1,0 +1,71 @@
+# Sons da Dock (Pomar): "puf" ao tirar um item, papel amassado ao soltar na Lixeira, Esvaziar Lixeira.
+# Toca pelo macbook-som (respeita Ajustes ▸ Efeitos Sonoros). Aplicado depois de menus-macos.patch e plank-pilhas.patch.
+diff --git a/docklets/Trash/TrashDockItem.vala b/docklets/Trash/TrashDockItem.vala
+index 15aa5e0..f143e8d 100644
+--- a/docklets/Trash/TrashDockItem.vala
++++ b/docklets/Trash/TrashDockItem.vala
+@@ -253,23 +253,20 @@ namespace Docky {
+       }
+     }
+ 
++    // Pomar: papel amassado ao soltar na Lixeira (trash-move) e Esvaziar Lixeira (trash-empty), pelo macbook-som
+     private void play_event_sound(string sound_name) {
+-      unowned Gtk.Settings settings = Gtk.Settings.get_default();
+-      if (!settings.gtk_enable_event_sounds) {
+-        return;
+-      }
+-
+-      if (sound_context == null) {
+-        Canberra.Context.create(out sound_context);
+-        sound_context.open();
+-      }
++      pomar_som(sound_name == "file-trash" ? "trash-move" : sound_name);
++    }
+ 
+-      sound_context.play(
+-                         0,
+-                         Canberra.PROP_CANBERRA_XDG_THEME_NAME, settings.gtk_sound_theme_name ?? DEFAULT_SOUND_THEME,
+-                         Canberra.PROP_EVENT_ID, sound_name,
+-                         null
+-      );
++    // Pomar: sons do sistema pelo macbook-som (respeita Ajustes ▸ Som ▸ Efeitos Sonoros e a marca); sem esperar
++    static void pomar_som(string nome) {
++      string? prog = Environment.find_program_in_path ("macbook-som");
++      if (prog == null)
++        return;
++      try {
++        Process.spawn_async (null, { prog, "tocar", nome }, null,
++                             SpawnFlags.STDOUT_TO_DEV_NULL | SpawnFlags.STDERR_TO_DEV_NULL, null, null);
++      } catch (SpawnError e) { }
+     }
+ 
+     private Gee.ArrayList<File> get_trash_directories() {
+diff --git a/lib/DragManager.vala b/lib/DragManager.vala
+index 79522a2..7b992e8 100644
+--- a/lib/DragManager.vala
++++ b/lib/DragManager.vala
+@@ -342,6 +342,7 @@ namespace Plank {
+             int x, y;
+             context.get_device ().get_position (null, out x, out y);
+             PoofWindow.get_default ().show_at (x, y);
++            pomar_som ("dock-poof");
+           }
+         } else if (controller.window.HoveredItem == null) {
+           // Dropped somewhere on dock
+@@ -584,5 +585,16 @@ namespace Plank {
+     void disable_drag_from (DockWindow window) {
+       Gtk.drag_source_unset (window);
+     }
++
++    // Pomar: sons do sistema pelo macbook-som (respeita Ajustes ▸ Som ▸ Efeitos Sonoros e a marca); sem esperar
++    static void pomar_som (string nome) {
++      string? prog = Environment.find_program_in_path ("macbook-som");
++      if (prog == null)
++        return;
++      try {
++        Process.spawn_async (null, { prog, "tocar", nome }, null,
++                             SpawnFlags.STDOUT_TO_DEV_NULL | SpawnFlags.STDERR_TO_DEV_NULL, null, null);
++      } catch (SpawnError e) { }
++    }
+   }
+ }

@@ -2,7 +2,7 @@
 
 # Pomar Dock
 
-The Dock (plank) with icon magnification and a Mac-style right-click menu.
+The Pomar Dock: a plank-reloaded fork with magnification, the Mac right-click menu, recent apps, badges and the launch bounce.
 
 Part of **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, which brings the Mac way of working to any computer running Ubuntu 24.04, especially old Macs. Development happens in `pomar-os`; this repository is a copy synced on every release, for anyone who wants to study or reuse just this program. The interface is in Brazilian Portuguese (in Pomar OS this app is called **Dock**).
 
@@ -10,9 +10,12 @@ Part of **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, which brings the M
 
 ## What it does
 
-- A patch on Ubuntu's plank: a menu with Options (Keep in Dock, Open at Login, Show in Files), Show All Windows, Hide and Quit
-- Built during the install; the original plank is kept as a fallback
-- Size, magnification, position and auto-hide in Settings ▸ Desktop & Dock
+- A plank-reloaded fork (pinned version, checked by SHA-256) with the Pomar patches, built during the install; Ubuntu's plank is kept as a fallback
+- A Mac-style menu: the app's windows, Options (Keep in Dock, Open at Login, Show in Files, Assign To), Show All Windows, Hide and Quit (⌥ turns it into Force Quit)
+- Suggested and recent apps: up to three apps that are not in the Dock, after a separator, as on macOS
+- Red badge and progress bar on the icon (Mail, Store, Files, and any app using LauncherEntry)
+- The icon bounces until the app opens and when the app needs attention; a "poof" when an item is removed
+- Size, magnification, position, minimize effect, minimize into the app icon, auto-hide, animation, indicators and recent apps in Settings ▸ Desktop & Dock
 
 ## Use
 

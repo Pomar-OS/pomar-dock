@@ -2,7 +2,7 @@
 
 # Pomar Dock
 
-A Dock (plank) com ampliação dos ícones e o menu do botão direito igual ao do Mac.
+A Dock do Pomar: um fork do plank-reloaded com ampliação, o menu do botão direito do Mac, apps recentes, selos e o pulo ao abrir.
 
 Faz parte do **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, que dá o jeito do Mac a qualquer computador com Ubuntu 24.04, principalmente aos Macs antigos. O desenvolvimento acontece no `pomar-os`; este repositório é uma cópia sincronizada a cada versão, para quem quer estudar ou reaproveitar só este programa.
 
@@ -10,9 +10,12 @@ Faz parte do **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, que dá o jei
 
 ## O que faz
 
-- Patch sobre o plank do Ubuntu: menu com Opções (Manter na Dock, Abrir ao Iniciar Sessão, Mostrar nos Arquivos), Mostrar Todas as Janelas, Ocultar e Encerrar
-- Compilado na instalação; o plank original fica de reserva
-- Tamanho, ampliação, posição e ocultar em Ajustes ▸ Mesa e Dock
+- Fork do plank-reloaded (versão fixa, conferida por SHA-256) com os patches do Pomar, compilado na instalação; o plank do Ubuntu fica de reserva
+- Menu como no Mac: janelas do app, Opções (Manter na Dock, Abrir ao Iniciar Sessão, Mostrar nos Arquivos, Atribuir a), Mostrar Todas as Janelas, Ocultar e Encerrar (⌥ vira Forçar Encerrar)
+- Apps sugeridos e recentes: até três apps fora da Dock, depois de um separador, como no macOS
+- Selo vermelho e barra de progresso no ícone (Correio, Loja, Arquivos, e qualquer app que use o LauncherEntry)
+- O ícone pula até o app abrir e quando o app pede atenção; "puf" ao tirar um item
+- Tamanho, ampliação, posição, minimizar usando, minimizar no ícone, ocultar, animar, indicadores e apps recentes em Ajustes ▸ Mesa e Dock
 
 ## Usar
 

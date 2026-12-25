@@ -1,926 +1,954 @@
-diff -ruN a/docklets/Trash/TrashDockItem.vala b/docklets/Trash/TrashDockItem.vala
---- a/docklets/Trash/TrashDockItem.vala	2019-03-18 06:14:25.000000000 -0300
-+++ b/docklets/Trash/TrashDockItem.vala	2026-12-23 20:44:59.783010011 -0300
-@@ -86,12 +86,8 @@
- 		
- 		void update ()
- 		{
--			// this can be a little costly, let's just call it once and store locally
--			var item_count = get_trash_item_count ();
--			if (item_count == 0U)
--				Text = _("No items in Trash");
--			else
--				Text = ngettext ("%u item in Trash", "%u items in Trash", item_count).printf (item_count);
-+			// A dica é sempre "Lixeira"
-+			Text = "Lixeira";
- 			
- 			Icon = DrawingService.get_icon_from_file (owned_file);
- 		}
-@@ -119,7 +115,7 @@
- 		
- 		public override string get_drop_text ()
- 		{
--			return _("Drop to move to Trash");
-+			return "Mover para a Lixeira";
- 		}
- 		
- 		protected override bool can_accept_drop (Gee.ArrayList<string> uris)
-@@ -159,51 +155,16 @@
- 			return trashed;
- 		}
- 		
-+		// Menu da Lixeira: Abrir e Esvaziar Lixeira (inativo se vazia)
- 		public override Gee.ArrayList<Gtk.MenuItem> get_menu_items ()
- 		{
- 			var items = new Gee.ArrayList<Gtk.MenuItem> ();
- 			
--			try {
--				var enumerator = owned_file.enumerate_children (FileAttribute.STANDARD_TYPE + ","
--					+ FileAttribute.STANDARD_NAME, FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
--				var files = new Gee.ArrayList<File> ();
--				
--				if (enumerator != null) {
--					FileInfo info;
--					
--					while ((info = enumerator.next_file ()) != null)
--						files.add (owned_file.get_child (info.get_name ()));
--					
--					enumerator.close (null);
--				}
--				
--				if (files.size > 0)
--					items.add (new TitledSeparatorMenuItem.no_line (_("Restore Files")));
--				
--				files.sort ((CompareDataFunc) compare_files);
--				
--				var count = 0;
--				foreach (File _f in files) {
--					var f = _f;
--					var item = create_literal_menu_item (f.get_basename (), DrawingService.get_icon_from_file (f), false);
--					item.activate.connect (() => restore_file (f));
--					items.add (item);
--					
--					if (++count == 5)
--						break;
--				}
--				
--				if (files.size > 0)
--					items.add (new Gtk.SeparatorMenuItem ());
--			} catch (GLib.Error e) {
--				warning ("Could not enumerate items in the trash.");
--			}
--			
--			var item = create_menu_item (_("_Open Trash"), Icon);
-+			var item = new Gtk.MenuItem.with_label ("Abrir");
- 			item.activate.connect (open_trash);
- 			items.add (item);
- 			
--			item = create_menu_item (_("Empty _Trash"), "gtk-clear");
-+			item = new Gtk.MenuItem.with_label ("Esvaziar Lixeira");
- 			item.activate.connect (empty_trash);
- 			if (get_trash_item_count () == 0U)
- 				item.set_sensitive (false);
-@@ -266,10 +227,10 @@
- 			}
- 			
- 			var md = new Gtk.MessageDialog (null, 0, Gtk.MessageType.WARNING, Gtk.ButtonsType.NONE,
--				"%s", _("Empty all items from Trash?"));
--			md.secondary_text = _("All items in the Trash will be permanently deleted.");
--			md.add_button (_("_Cancel"), Gtk.ResponseType.CANCEL);
--			md.add_button (_("Empty _Trash"), Gtk.ResponseType.OK);
-+				"%s", "Tem certeza de que deseja apagar permanentemente os itens da Lixeira?");
-+			md.secondary_text = "Não será possível desfazer esta ação.";
-+			md.add_button ("Cancelar", Gtk.ResponseType.CANCEL);
-+			md.add_button ("Esvaziar Lixeira", Gtk.ResponseType.OK);
- 			md.set_default_response (Gtk.ResponseType.OK);
- 			md.window_position = Gtk.WindowPosition.CENTER;
- 			md.gravity = Gdk.Gravity.CENTER;
-diff -ruN a/docklets/Trash/TrashDocklet.vala b/docklets/Trash/TrashDocklet.vala
---- a/docklets/Trash/TrashDocklet.vala	2017-03-29 09:03:27.000000000 -0300
-+++ b/docklets/Trash/TrashDocklet.vala	2026-12-23 20:37:57.092419313 -0300
-@@ -33,12 +33,12 @@
- 		
- 		public unowned string get_name ()
- 		{
--			return _("Trash");
-+			return "Lixeira";
- 		}
- 		
- 		public unowned string get_description ()
- 		{
--			return _("Have a look at your trash!");
-+			return "Itens apagados, prontos para voltar ou sair de vez";
- 		}
- 		
- 		public unowned string get_icon ()
-diff -ruN a/lib/DragManager.vala b/lib/DragManager.vala
---- a/lib/DragManager.vala	2019-07-11 09:14:53.000000000 -0300
-+++ b/lib/DragManager.vala	2026-12-23 20:37:57.092710792 -0300
-@@ -462,7 +462,7 @@
- 				} else if (hide_manager.Hovered && !controller.prefs.LockItems) {
- 					int hx = x, hy = y;
- 					position_manager.get_hover_position_at (ref hx, ref hy);
--					hover.set_text (_("Drop to add to dock"));
-+					hover.set_text ("Solte para adicionar ao Dock");
- 					hover.show_at (hx, hy, position_manager.Position);
- 				} else {
- 					hover.hide ();
-diff -ruN a/lib/Items/ApplicationDockItem.vala b/lib/Items/ApplicationDockItem.vala
---- a/lib/Items/ApplicationDockItem.vala	2018-03-01 06:05:20.000000000 -0300
-+++ b/lib/Items/ApplicationDockItem.vala	2026-12-23 20:44:59.785835443 -0300
-@@ -390,97 +390,424 @@
- 			return window_name;
- 		}
- 		
-+		// ---- Menus do clique direito (projeto MacBook A1286) ----
-+		// O gerenciador de arquivos do projeto é o "arquivos.desktop": não sai do Dock nem pode ser encerrado.
-+		const string FINDER_DESKTOP = "arquivos.desktop";
-+		
-+		// Marca (arquivos/marca/ do projeto): nomes do pacote ativo, lidos uma vez. Pacote em
-+		// $POMAR_MARCA_DIR, ou /usr/local/share/pomar/marca/<nome em /etc/pomar/marca>; chave ausente: o Pomar.
-+		const string MARCA_BASE = "/usr/local/share/pomar/marca/";
-+		static Gee.HashMap<string,string>? marca_ativa = null;
-+		static Gee.HashMap<string,string>? marca_pomar = null;
-+		
-+		static Gee.HashMap<string,string> ler_nomes (string arquivo)
-+		{
-+			var d = new Gee.HashMap<string,string> ();
-+			string texto;
-+			try {
-+				FileUtils.get_contents (arquivo, out texto);
-+			} catch (Error e) {
-+				return d;
-+			}
-+			foreach (unowned string linha in texto.split ("\n")) {
-+				var l = linha.strip ();
-+				var i = l.index_of ("=");
-+				if (l == "" || l.has_prefix ("#") || i <= 0)
-+					continue;
-+				var v = l.substring (i + 1).strip ();
-+				if (v != "")
-+					d[l.substring (0, i).strip ()] = v;
-+			}
-+			return d;
-+		}
-+		
-+		// "no Finder" / "nos Arquivos": nome e gênero (chave.genero=m|f|mp|fp) vêm do mesmo pacote
-+		public static string marca_com (string prep, string chave, string padrao, string genero_padrao)
-+		{
-+			if (marca_ativa == null) {
-+				string? dir = Environment.get_variable ("POMAR_MARCA_DIR");
-+				if (dir == null || dir == "") {
-+					string nome = "pomar";
-+					try {
-+						string t;
-+						FileUtils.get_contents ("/etc/pomar/marca", out t);
-+						var n = t.strip ().replace ("/", "");
-+						if (n != "")
-+							nome = n;
-+					} catch (Error e) {}
-+					dir = MARCA_BASE + nome;
-+				}
-+				marca_ativa = ler_nomes (dir + "/nomes");
-+				marca_pomar = ler_nomes (MARCA_BASE + "pomar/nomes");
-+			}
-+			string valor = padrao;
-+			string genero = genero_padrao;
-+			foreach (var d in new Gee.HashMap<string,string>[] { marca_ativa, marca_pomar }) {
-+				if (d.has_key (chave)) {
-+					valor = d[chave];
-+					genero = d.has_key (chave + ".genero") ? d[chave + ".genero"] : "m";
-+					break;
-+				}
-+			}
-+			bool feminino = genero == "f" || genero == "fp";
-+			string plural = (genero == "mp" || genero == "fp") ? "s" : "";
-+			string p = prep;
-+			if (prep == "no")
-+				p = (feminino ? "na" : "no") + plural;
-+			else if (prep == "do")
-+				p = (feminino ? "da" : "do") + plural;
-+			return p + " " + valor;
-+		}
-+		
-+		public bool is_finder ()
-+		{
-+			return Launcher.has_suffix ("/" + FINDER_DESKTOP);
-+		}
-+		
-+		static void separar (Gee.ArrayList<Gtk.MenuItem> items)
-+		{
-+			if (items.size > 0 && !(items.last () is Gtk.SeparatorMenuItem))
-+				items.add (new Gtk.SeparatorMenuItem ());
-+		}
-+		
-+		static bool opcao_pressionada ()
-+		{
-+			var estado = Gdk.Keymap.get_for_display (Gdk.Display.get_default ()).get_modifier_state ();
-+			return (estado & Gdk.ModifierType.MOD1_MASK) != 0;
-+		}
-+		
-+		public delegate void AoFalhar ();
-+		
-+		static void chamar_dbus (string servico, string caminho, string interface, string metodo, Variant parametros, owned AoFalhar? se_falhar = null)
-+		{
-+			Bus.get.begin (BusType.SESSION, null, (obj, res) => {
-+				try {
-+					var con = Bus.get.end (res);
-+					con.call.begin (servico, caminho, interface, metodo, parametros, null, DBusCallFlags.NONE, 5000, null, (o, r) => {
-+						try {
-+							con.call.end (r);
-+						} catch (Error e) {
-+							warning ("%s.%s: %s", interface, metodo, e.message);
-+							if (se_falhar != null)
-+								se_falhar ();
-+						}
-+					});
-+				} catch (Error e) {
-+					if (se_falhar != null)
-+						se_falhar ();
-+				}
-+			});
-+		}
-+		
-+		static void executar (string[] argv)
-+		{
-+			try {
-+				Process.spawn_async (null, argv, null, SpawnFlags.SEARCH_PATH | SpawnFlags.STDOUT_TO_DEV_NULL | SpawnFlags.STDERR_TO_DEV_NULL, null, null);
-+			} catch (SpawnError e) {
-+				warning ("%s: %s", argv[0], e.message);
-+			}
-+		}
-+		
-+		Gee.ArrayList<Bamf.Window> janelas_visiveis ()
-+		{
-+			var lista = new Gee.ArrayList<Bamf.Window> ();
-+			if (App == null)
-+				return lista;
-+			
-+			foreach (unowned Bamf.View v in App.get_windows ()) {
-+				unowned Bamf.Window? w = (v as Bamf.Window);
-+				if (w != null && w.get_transient () == null && w.is_user_visible ())
-+					lista.add (w);
-+			}
-+			return lista;
-+		}
-+		
-+		string? caminho_do_lancador ()
-+		{
-+			if (Launcher == null || !Launcher.has_prefix ("file://"))
-+				return null;
-+			return File.new_for_uri (Launcher).get_path ();
-+		}
-+		
-+		File? arquivo_autostart ()
-+		{
-+			var caminho = caminho_do_lancador ();
-+			if (caminho == null)
-+				return null;
-+			return File.new_for_path (Path.build_filename (Environment.get_user_config_dir (), "autostart", Path.get_basename (caminho)));
-+		}
-+		
-+		static bool autostart_ativo (File? f)
-+		{
-+			if (f == null || !f.query_exists ())
-+				return false;
-+			
-+			try {
-+				var kf = new KeyFile ();
-+				kf.load_from_file (f.get_path (), KeyFileFlags.NONE);
-+				if (kf.has_key (KeyFileDesktop.GROUP, KeyFileDesktop.KEY_HIDDEN)
-+					&& kf.get_boolean (KeyFileDesktop.GROUP, KeyFileDesktop.KEY_HIDDEN))
-+					return false;
-+				if (kf.has_key (KeyFileDesktop.GROUP, "X-GNOME-Autostart-enabled")
-+					&& !kf.get_boolean (KeyFileDesktop.GROUP, "X-GNOME-Autostart-enabled"))
-+					return false;
-+			} catch (Error e) {
-+				return false;
-+			}
-+			return true;
-+		}
-+		
-+		void alternar_autostart ()
-+		{
-+			var destino = arquivo_autostart ();
-+			var origem = caminho_do_lancador ();
-+			if (destino == null || origem == null)
-+				return;
-+			
-+			try {
-+				if (autostart_ativo (destino)) {
-+					// A cópia feita aqui (igual ao lançador) sai direto; uma entrada diferente,
-+					// feita por outro programa ou pelo Alan, vai para a Lixeira
-+					uint8[] a, b;
-+					FileUtils.get_data (destino.get_path (), out a);
-+					FileUtils.get_data (origem, out b);
-+					if (a.length == b.length && Memory.cmp (a, b, a.length) == 0)
-+						destino.delete (null);
-+					else
-+						destino.trash (null);
-+				} else {
-+					DirUtils.create_with_parents (destino.get_parent ().get_path (), 0755);
-+					File.new_for_path (origem).copy (destino, FileCopyFlags.OVERWRITE, null, null);
-+				}
-+			} catch (Error e) {
-+				warning ("Abrir ao Iniciar Sessão: %s", e.message);
-+			}
-+		}
-+		
-+		void mostrar_no_finder ()
-+		{
-+			var caminho = caminho_do_lancador ();
-+			if (caminho == null)
-+				return;
-+			
-+			var uri = Launcher;
-+			chamar_dbus ("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1",
-+				"ShowItems", new Variant.tuple ({ new Variant.strv ({ uri }), new Variant.string ("") }),
-+				() => executar ({ "arquivos", caminho }));
-+		}
-+		
-+		void mostrar_todas_as_janelas (Gee.ArrayList<Bamf.Window> janelas, uint32 event_time)
-+		{
-+			if (janelas.size == 0)
-+				return;
-+			
-+			// O "ExposeClass" do KWin mostra as janelas da classe da janela ativa: ativa o app antes
-+			if (App == null || !App.is_active ()) {
-+				Bamf.Window alvo = janelas.first ();
-+				Wnck.Screen.get_default ().force_update ();
-+				foreach (var w in janelas) {
-+					unowned Wnck.Window? ww = Wnck.Window.@get (w.get_xid ());
-+					if (ww != null && !ww.is_minimized ()) {
-+						alvo = w;
-+						break;
-+					}
-+				}
-+				WindowControl.focus_window (alvo, event_time);
-+			}
-+			
-+			Timeout.add (350, () => {
-+				chamar_dbus ("org.kde.kglobalaccel", "/component/kwin", "org.kde.kglobalaccel.Component",
-+					"invokeShortcut", new Variant ("(s)", "ExposeClass"));
-+				return false;
-+			});
-+		}
-+		
-+		static void ocultar (Gee.ArrayList<Bamf.Window> janelas)
-+		{
-+			Wnck.Screen.get_default ().force_update ();
-+			foreach (var w in janelas) {
-+				unowned Wnck.Window? ww = Wnck.Window.@get (w.get_xid ());
-+				if (ww != null && !ww.is_minimized ())
-+					ww.minimize ();
-+			}
-+		}
-+		
-+		static void forcar_encerrar (Gee.ArrayList<Bamf.Window> janelas)
-+		{
-+			var pids = new Gee.HashSet<string> ();
-+			foreach (var w in janelas) {
-+				var pid = w.get_pid ();
-+				if (pid > 1)
-+					pids.add (pid.to_string ());
-+			}
-+			foreach (var pid in pids)
-+				executar ({ "kill", "-KILL", pid });
-+		}
-+		
-+		Gtk.MenuItem? item_manter_no_dock (bool fixo)
-+		{
-+			unowned DefaultApplicationDockItemProvider? default_provider = (Container as DefaultApplicationDockItemProvider);
-+			if (default_provider == null || default_provider.Prefs.LockItems || is_window () || is_finder ())
-+				return null;
-+			
-+			Gtk.MenuItem item;
-+			if (fixo && !is_running ()) {
-+				// App fechado e fixo no Dock: o menu mostra "Remover do Dock"
-+				item = new Gtk.MenuItem.with_label ("Remover do Dock");
-+			} else {
-+				var check = new Gtk.CheckMenuItem.with_label ("Manter no Dock");
-+				check.active = fixo;
-+				item = check;
-+			}
-+			item.activate.connect (() => pin_launcher ());
-+			return item;
-+		}
-+		
-+		Gtk.MenuItem? submenu_opcoes ()
-+		{
-+			if (is_finder () || is_window ())
-+				return null;
-+			
-+			var sub = new Gtk.Menu ();
-+			var manter = item_manter_no_dock (!(this is TransientDockItem));
-+			if (manter != null)
-+				sub.append (manter);
-+			
-+			var auto = arquivo_autostart ();
-+			if (auto != null) {
-+				var abrir_sessao = new Gtk.CheckMenuItem.with_label ("Abrir ao Iniciar Sessão");
-+				abrir_sessao.active = autostart_ativo (auto);
-+				abrir_sessao.activate.connect (alternar_autostart);
-+				sub.append (abrir_sessao);
-+				
-+				var mostrar = new Gtk.MenuItem.with_label ("Mostrar " + marca_com ("no", "finder", "Arquivos", "mp"));
-+				mostrar.activate.connect (mostrar_no_finder);
-+				sub.append (mostrar);
-+			}
-+			
-+			if (sub.get_children ().length () == 0)
-+				return null;
-+			
-+			sub.show_all ();
-+			var opcoes = new Gtk.MenuItem.with_label ("Opções");
-+			opcoes.set_submenu (sub);
-+			return opcoes;
-+		}
-+		
- 		/**
- 		 * {@inheritDoc}
- 		 */
- 		public override Gee.ArrayList<Gtk.MenuItem> get_menu_items ()
- 		{
- 			var items = new Gee.ArrayList<Gtk.MenuItem> ();
-+			var event_time = Gtk.get_current_event_time ();
-+			var janelas = janelas_visiveis ();
-+			var rodando = is_running () && (janelas.size > 0 || !is_window ());
-+			var finder = is_finder ();
- 			
--			GLib.List<unowned Bamf.View>? windows = null;
--			if (App != null)
--				windows = App.get_windows ();
--			
--			var window_count = 0U;
--			if (windows != null)
--				window_count = windows.length ();
--			
--			unowned DefaultApplicationDockItemProvider? default_provider = (Container as DefaultApplicationDockItemProvider);
--			if (default_provider != null
--				&& !default_provider.Prefs.LockItems
--				&& !is_window ()) {
--				var item = new Gtk.CheckMenuItem.with_mnemonic (_("_Keep in Dock"));
--				item.active = !(this is TransientDockItem);
--				item.activate.connect (() => pin_launcher ());
--				items.add (item);
-+			// Janelas do app (a atual marcada)
-+			if (rodando) {
-+				foreach (var w in janelas) {
-+					var nome = shorten_window_name (w.get_name () ?? "");
-+					if (nome == "")
-+						nome = Text;
-+					var item = new Gtk.CheckMenuItem.with_label (nome);
-+					item.active = w.is_active ();
-+					unowned Bamf.Window janela = w;
-+					item.activate.connect (() => WindowControl.focus_window (janela, event_time));
-+					items.add (item);
-+				}
-+				separar (items);
- 			}
- 			
--			var event_time = Gtk.get_current_event_time ();
--			if (is_running () && window_count > 0) {
--				var item = create_menu_item ((window_count > 1 ? _("_Close All") : _("_Close")), "window-close-symbolic;;window-close");
--				item.activate.connect (() => WindowControl.close_all (App, event_time));
--				items.add (item);
-+			if (finder) {
-+				var nova = new Gtk.MenuItem.with_label ("Nova Janela " + marca_com ("do", "finder", "Arquivos", "mp"));
-+				nova.activate.connect (() => executar ({ "arquivos" }));
-+				items.add (nova);
- 			}
- 			
-+			// Ações do app (Nova Janela…): só com o app aberto
-+			if (rodando || finder) {
- #if HAVE_DBUSMENU
--			if (Quicklist != null) {
--				if (items.size > 0)
--					items.add (new Gtk.SeparatorMenuItem ());
--				
--				var dm_root = Quicklist.get_root ();
--				if (dm_root != null) {
--					Logger.verbose ("%i quicklist menuitems for %s", dm_root.get_children ().length (), Text);
--					foreach (var menuitem in dm_root.get_children ())
--						items.add (Quicklist.menuitem_get (menuitem));
-+				if (Quicklist != null) {
-+					var dm_root = Quicklist.get_root ();
-+					if (dm_root != null) {
-+						foreach (var menuitem in dm_root.get_children ())
-+							items.add (Quicklist.menuitem_get (menuitem));
-+					}
- 				}
--			}
- #endif
--			
--			if (!is_window () && actions.size > 0) {
--				if (items.size > 0)
--					items.add (new Gtk.SeparatorMenuItem ());
--				
--				foreach (var s in actions) {
--					var values = actions_map.get (s).split (";;");
--					
--					var item = create_menu_item (s, values[1], true);
--					item.activate.connect (() => {
--						try {
--							AppInfo.create_from_commandline (values[0], null, AppInfoCreateFlags.NONE).launch (null, null);
--						} catch { }
--					});
--					items.add (item);
-+				if (!is_window ()) {
-+					foreach (var s in actions) {
-+						var values = actions_map.get (s).split (";;");
-+						var item = new Gtk.MenuItem.with_label (s);
-+						item.activate.connect (() => {
-+							try {
-+								AppInfo.create_from_commandline (values[0], null, AppInfoCreateFlags.NONE).launch (null, null);
-+							} catch { }
-+						});
-+						items.add (item);
-+					}
- 				}
-+				separar (items);
- 			}
- 			
--			if (is_running () && window_count > 1) {
--				if (items.size > 0)
--					items.add (new Gtk.SeparatorMenuItem ());
--				
--				foreach (var view in windows) {
--					unowned Bamf.Window? window = (view as Bamf.Window);
--					if (window == null || window.get_transient () != null)
--						continue;
--					
--					Gtk.MenuItem window_item;
--					var pbuf = WindowControl.get_window_icon (window);
--					var window_name = window.get_name ();
--					window_name = shorten_window_name (window_name);
--					
--					if (pbuf != null)
--						window_item = create_literal_menu_item_with_pixbuf (window_name, pbuf);
--					else 
--						window_item = create_literal_menu_item (window_name, Icon);
--					
--					if (window.is_active ())
--						window_item.set_sensitive (false);
--					else
--						window_item.activate.connect (() => WindowControl.focus_window (window, event_time));
--					
--					items.add (window_item);
--				}
-+			var opcoes = submenu_opcoes ();
-+			if (opcoes != null) {
-+				items.add (opcoes);
-+				separar (items);
-+			}
-+			
-+			if (!rodando && !finder) {
-+				var abrir = new Gtk.MenuItem.with_label ("Abrir");
-+				abrir.activate.connect (() => {
-+					launch ();
-+					ClickedAnimation = AnimationType.BOUNCE;
-+					LastClicked = GLib.get_monotonic_time ();
-+				});
-+				items.add (abrir);
-+				return items;
- 			}
- 			
-+			var todas = new Gtk.MenuItem.with_label ("Mostrar Todas as Janelas");
-+			todas.sensitive = janelas.size > 0;
-+			todas.activate.connect (() => mostrar_todas_as_janelas (janelas, event_time));
-+			items.add (todas);
-+			
-+			var ocultar_item = new Gtk.MenuItem.with_label ("Ocultar");
-+			ocultar_item.sensitive = janelas.size > 0;
-+			ocultar_item.activate.connect (() => ocultar (janelas));
-+			items.add (ocultar_item);
-+			
-+			if (finder)
-+				return items;
-+			
-+			// Encerrar; com ⌥ (Alt) pressionado, vira "Forçar Encerrar"
-+			var encerrar = new Gtk.MenuItem.with_label (opcao_pressionada () ? "Forçar Encerrar" : "Encerrar");
-+			unowned Gtk.MenuItem enc = encerrar;
-+			encerrar.activate.connect (() => {
-+				if (enc.get_label () == "Forçar Encerrar")
-+					forcar_encerrar (janelas);
-+				else if (App != null)
-+					WindowControl.close_all (App, event_time);
-+			});
-+			encerrar.parent_set.connect (() => {
-+				unowned Gtk.Menu? menu = (enc.get_parent () as Gtk.Menu);
-+				if (menu == null)
-+					return;
-+				menu.key_press_event.connect ((e) => {
-+					if (e.keyval == Gdk.Key.Alt_L || e.keyval == Gdk.Key.Alt_R)
-+						enc.set_label ("Forçar Encerrar");
-+					return Gdk.EVENT_PROPAGATE;
-+				});
-+				menu.key_release_event.connect ((e) => {
-+					if (e.keyval == Gdk.Key.Alt_L || e.keyval == Gdk.Key.Alt_R)
-+						enc.set_label ("Encerrar");
-+					return Gdk.EVENT_PROPAGATE;
-+				});
-+			});
-+			items.add (encerrar);
-+			
- 			return items;
- 		}
- 		
-@@ -489,7 +816,7 @@
- 		 */
- 		public override string get_drop_text ()
- 		{
--			return _("Drop to open with %s").printf (Text);
-+			return "Abrir com %s".printf (Text);
- 		}
- 		
- 		/**
-diff -ruN a/lib/Items/FileDockItem.vala b/lib/Items/FileDockItem.vala
---- a/lib/Items/FileDockItem.vala	2019-07-11 09:14:53.000000000 -0300
-+++ b/lib/Items/FileDockItem.vala	2026-12-23 20:44:59.786329367 -0300
-@@ -278,7 +278,7 @@
- 				var uri = file.get_uri ();
- 				if (uri.has_suffix (".desktop")) {
- 					ApplicationDockItem.parse_launcher (uri, out icon, out text);
--					item = create_menu_item (text, icon, true);
-+					item = new Gtk.MenuItem.with_label (text);
- 					item.activate.connect (() => {
- 						System.get_default ().launch (file);
- 						ClickedAnimation = AnimationType.BOUNCE;
-@@ -287,7 +287,7 @@
- 				} else {
- 					icon = DrawingService.get_icon_from_file (file) ?? "";
- 					text = display_name ?? "";
--					item = create_literal_menu_item (text, icon);
-+					item = new Gtk.MenuItem.with_label (text);
- 					item.activate.connect (() => {
- 						System.get_default ().open (file);
- 						ClickedAnimation = AnimationType.BOUNCE;
-@@ -309,16 +309,11 @@
- 			if (keys.size > 0)
- 				items.add (new Gtk.SeparatorMenuItem ());
- 			
--			unowned DefaultApplicationDockItemProvider? default_provider = (Container as DefaultApplicationDockItemProvider);
--			if (default_provider != null
--				&& !default_provider.Prefs.LockItems) {
--				var delete_item = new Gtk.CheckMenuItem.with_mnemonic (_("_Keep in Dock"));
--				delete_item.active = true;
--				delete_item.activate.connect (() => delete ());
--				items.add (delete_item);
--			}
-+			// Pasta no Dock: conteúdo, Opções ▸ e "Abrir “nome”"
-+			items.add (submenu_opcoes ());
-+			items.add (new Gtk.SeparatorMenuItem ());
- 			
--			var item = create_menu_item (_("_Open in File Browser"), "gtk-open");
-+			var item = new Gtk.MenuItem.with_label ("Abrir “%s”".printf (Text));
- 			item.activate.connect (() => {
- 				launch ();
- 			});
-@@ -327,29 +322,44 @@
- 			return items;
- 		}
- 		
--		Gee.ArrayList<Gtk.MenuItem> get_file_menu_items ()
-+		// Opções ▸ Remover do Dock, Mostrar no gerenciador de arquivos (nome da marca)
-+		Gtk.MenuItem submenu_opcoes ()
- 		{
--			var items = new Gee.ArrayList<Gtk.MenuItem> ();
--			
-+			var sub = new Gtk.Menu ();
- 			unowned DefaultApplicationDockItemProvider? default_provider = (Container as DefaultApplicationDockItemProvider);
- 			if (default_provider != null
- 				&& !default_provider.Prefs.LockItems) {
--				var delete_item = new Gtk.CheckMenuItem.with_mnemonic (_("_Keep in Dock"));
--				delete_item.active = true;
--				delete_item.activate.connect (() => delete ());
--				items.add (delete_item);
-+				var remover = new Gtk.MenuItem.with_label ("Remover do Dock");
-+				remover.activate.connect (() => delete ());
-+				sub.append (remover);
- 			}
- 			
--			var item = create_menu_item (_("_Open"), "gtk-open");
--			item.activate.connect (launch);
--			items.add (item);
--			
--			item = create_menu_item (_("Open Containing _Folder"), "folder");
--			item.activate.connect (() => {
--				System.get_default ().open (OwnedFile.get_parent ());
--				ClickedAnimation = AnimationType.BOUNCE;
--				LastClicked = GLib.get_monotonic_time ();
-+			var mostrar = new Gtk.MenuItem.with_label ("Mostrar " + ApplicationDockItem.marca_com ("no", "finder", "Arquivos", "mp"));
-+			mostrar.activate.connect (() => {
-+				try {
-+					Process.spawn_async (null, { "arquivos", OwnedFile.get_path () ?? OwnedFile.get_uri () }, null,
-+						SpawnFlags.SEARCH_PATH | SpawnFlags.STDOUT_TO_DEV_NULL | SpawnFlags.STDERR_TO_DEV_NULL, null, null);
-+				} catch (SpawnError e) {
-+					System.get_default ().open (OwnedFile.get_parent ());
-+				}
- 			});
-+			sub.append (mostrar);
-+			sub.show_all ();
-+			
-+			var opcoes = new Gtk.MenuItem.with_label ("Opções");
-+			opcoes.set_submenu (sub);
-+			return opcoes;
-+		}
-+		
-+		Gee.ArrayList<Gtk.MenuItem> get_file_menu_items ()
-+		{
-+			var items = new Gee.ArrayList<Gtk.MenuItem> ();
-+			
-+			items.add (submenu_opcoes ());
-+			items.add (new Gtk.SeparatorMenuItem ());
-+			
-+			var item = new Gtk.MenuItem.with_label ("Abrir");
-+			item.activate.connect (launch);
- 			items.add (item);
- 			
- 			return items;
-diff -ruN a/lib/Items/PlaceholderDockItem.vala b/lib/Items/PlaceholderDockItem.vala
---- a/lib/Items/PlaceholderDockItem.vala	2017-03-29 09:03:27.000000000 -0300
-+++ b/lib/Items/PlaceholderDockItem.vala	2026-12-23 20:37:57.093850073 -0300
-@@ -34,7 +34,7 @@
+# Menus do clique direito como no macOS (Pomar), sobre o plank-reloaded (ver compilar-plank.sh).
+# Lixeira, apps (Opções ▸, janelas, Mostrar Todas as Janelas, Ocultar, Encerrar/Forçar Encerrar com ⌥), pastas, menu da Dock.
+# Nomes da marca (Finder, Dock) lidos do pacote de marca ativo em tempo de execução.
+diff --git a/docklets/Trash/TrashDockItem.vala b/docklets/Trash/TrashDockItem.vala
+index ca1f4ab..15aa5e0 100644
+--- a/docklets/Trash/TrashDockItem.vala
++++ b/docklets/Trash/TrashDockItem.vala
+@@ -237,9 +237,8 @@ namespace Docky {
+     }
+ 
+     private void update_text(uint32 item_count) {
+-      var new_text = (item_count == 0) ?
+-        _("No items in Trash") :
+-        ngettext("%u item in Trash", "%u items in Trash", item_count).printf(item_count);
++      // A dica é sempre "Lixeira", como no macOS
++      var new_text = "Lixeira";
+ 
+       if (Text != new_text) {
+         Text = new_text;
+@@ -455,13 +454,13 @@ namespace Docky {
+                                          Gtk.MessageType.WARNING,
+                                          Gtk.ButtonsType.NONE,
+                                          "%s",
+-                                         _("Empty all items from the Trash?")
++                                         "Tem certeza de que deseja apagar permanentemente os itens da Lixeira?"
+       );
+       empty_trash_dialog = dialog;
+ 
+-      dialog.secondary_text = _("All items in the Trash will be permanently deleted.");
+-      dialog.add_button(_("_Cancel"), Gtk.ResponseType.CANCEL);
+-      dialog.add_button(_("Empty _Trash"), Gtk.ResponseType.OK);
++      dialog.secondary_text = "Não será possível desfazer esta ação.";
++      dialog.add_button("Cancelar", Gtk.ResponseType.CANCEL);
++      dialog.add_button("Esvaziar Lixeira", Gtk.ResponseType.OK);
+       dialog.set_default_response(Gtk.ResponseType.OK);
+ 
+       dialog.window_position = Gtk.WindowPosition.CENTER;
+@@ -564,7 +563,7 @@ namespace Docky {
+     }
+ 
+     public override string get_drop_text() {
+-      return _("Drop to move to Trash");
++      return "Mover para a Lixeira";
+     }
+ 
+     protected override bool can_accept_drop(Gee.ArrayList<string> uris) {
+@@ -605,11 +604,12 @@ namespace Docky {
+     public override Gee.ArrayList<Gtk.MenuItem> get_menu_items() {
+       var items = new Gee.ArrayList<Gtk.MenuItem> ();
+ 
+-      var open_item = create_menu_item(_("_Open Trash"), Icon);
++      // Menu da Lixeira: Abrir e Esvaziar Lixeira (inativo se vazia)
++      var open_item = new Gtk.MenuItem.with_label("Abrir");
+       open_item.activate.connect(open_trash);
+       items.add(open_item);
+ 
+-      var empty_item = create_menu_item(_("Empty _Trash"), "gtk-clear");
++      var empty_item = new Gtk.MenuItem.with_label("Esvaziar Lixeira");
+       empty_item.activate.connect(empty_trash);
+       empty_item.sensitive = (last_item_count > 0);
+       items.add(empty_item);
+diff --git a/docklets/Trash/TrashDocklet.vala b/docklets/Trash/TrashDocklet.vala
+index 2ffccd9..29bf457 100644
+--- a/docklets/Trash/TrashDocklet.vala
++++ b/docklets/Trash/TrashDocklet.vala
+@@ -26,9 +26,9 @@ namespace Docky {
+ 
+     public unowned string get_id () { return ID; }
+ 
+-    public unowned string get_name () { return _("Trash"); }
++    public unowned string get_name () { return "Lixeira"; }
+ 
+-    public unowned string get_description () { return _("Have a look at your trash!"); }
++    public unowned string get_description () { return "Itens apagados, prontos para voltar ou sair de vez"; }
+ 
+     public unowned string get_icon () { return ICON; }
+ 
+diff --git a/lib/DragManager.vala b/lib/DragManager.vala
+index 4c5ffde..79522a2 100644
+--- a/lib/DragManager.vala
++++ b/lib/DragManager.vala
+@@ -471,7 +471,7 @@ namespace Plank {
+         } else if (hide_manager.Hovered && !controller.prefs.LockItems) {
+           int hx = x, hy = y;
+           position_manager.get_hover_position_at (ref hx, ref hy);
+-          hover.set_text (_("Drop to add to dock"));
++          hover.set_text ("Solte para adicionar " + ApplicationDockItem.marca_com ("no", "dock", "Dock", "m"));
+           hover.show_at (hx, hy, position_manager.Position);
+         } else {
+           hover.hide ();
+diff --git a/lib/Items/ApplicationDockItem.vala b/lib/Items/ApplicationDockItem.vala
+index ee9739e..2f066f0 100644
+--- a/lib/Items/ApplicationDockItem.vala
++++ b/lib/Items/ApplicationDockItem.vala
+@@ -789,146 +789,446 @@ namespace Plank {
+       return ordered;
+     }
+ 
+-    /**
+-     * {@inheritDoc}
+-     */
+-    public override Gee.ArrayList<Gtk.MenuItem> get_menu_items () {
+-      var items = new Gee.ArrayList<Gtk.MenuItem> ();
+-
+-      unowned DefaultApplicationDockItemProvider? default_provider = (Container as DefaultApplicationDockItemProvider);
+-      var window_count = Helpers.window_count (App, default_provider);
+-
+-      if (default_provider != null
+-          && !default_provider.Prefs.LockItems
+-          && !is_window ()) {
+-        var item = new Gtk.CheckMenuItem.with_mnemonic (_("_Keep in Dock"));
+-        item.active = !(this is TransientDockItem);
+-        item.activate.connect (() => pin_launcher ());
+-        items.add (item);
++    // ---- Menus do clique direito como no macOS (Pomar) ----
++    // O gerenciador de arquivos do projeto é o "arquivos.desktop": não sai da Dock nem pode ser encerrado.
++    const string FINDER_DESKTOP = "arquivos.desktop";
++
++    // Marca (arquivos/marca/ do projeto): nomes do pacote ativo, lidos uma vez. Pacote em
++    // $POMAR_MARCA_DIR, ou /usr/local/share/pomar/marca/<nome em /etc/pomar/marca>; chave ausente: o Pomar.
++    const string MARCA_BASE = "/usr/local/share/pomar/marca/";
++    static Gee.HashMap<string,string>? marca_ativa = null;
++    static Gee.HashMap<string,string>? marca_pomar = null;
++
++    static Gee.HashMap<string,string> ler_nomes (string arquivo) {
++      var d = new Gee.HashMap<string,string> ();
++      string texto;
++      try {
++        FileUtils.get_contents (arquivo, out texto);
++      } catch (Error e) {
++        return d;
++      }
++      foreach (unowned string linha in texto.split ("\n")) {
++        var l = linha.strip ();
++        var i = l.index_of ("=");
++        if (l == "" || l.has_prefix ("#") || i <= 0)
++          continue;
++        var v = l.substring (i + 1).strip ();
++        if (v != "")
++          d[l.substring (0, i).strip ()] = v;
+       }
++      return d;
++    }
+ 
+-      var event_time = Gtk.get_current_event_time ();
+-      if (is_running () && window_count > 0) {
+-        var item = create_menu_item ((window_count > 1 ? _("_Close All") : _("_Close")), "window-close-symbolic;;window-close");
+-        // Restricted to a monitor, the windows elsewhere stay open, matching
+-        // the count the label is chosen by
+-        var monitor = Helpers.restricted_monitor (default_provider);
+-        if (Helpers.current_workspace_only (default_provider)) {
+-          item.activate.connect (() => WindowControl.close_all_in_workspace (App, event_time, monitor));
+-        } else {
+-          item.activate.connect (() => WindowControl.close_all (App, event_time, monitor));
++    // Só o nome da marca ("Finder", "Dock"); chave ausente: o padrão
++    public static string marca_nome (string chave, string padrao) {
++      marca_com ("", chave, padrao, "m");
++      foreach (var d in new Gee.HashMap<string,string>[] { marca_ativa, marca_pomar })
++        if (d.has_key (chave))
++          return d[chave];
++      return padrao;
++    }
++
++    // "no Finder" / "nos Arquivos" / "na Dock": nome e gênero (chave.genero=m|f|mp|fp) vêm do mesmo pacote
++    public static string marca_com (string prep, string chave, string padrao, string genero_padrao) {
++      if (marca_ativa == null) {
++        string? dir = Environment.get_variable ("POMAR_MARCA_DIR");
++        if (dir == null || dir == "") {
++          string nome = "pomar";
++          try {
++            string t;
++            FileUtils.get_contents ("/etc/pomar/marca", out t);
++            var n = t.strip ().replace ("/", "");
++            if (n != "")
++              nome = n;
++          } catch (Error e) {}
++          dir = MARCA_BASE + nome;
+         }
+-        items.add (item);
++        marca_ativa = ler_nomes (dir + "/nomes");
++        marca_pomar = ler_nomes (MARCA_BASE + "pomar/nomes");
+       }
+-
+-#if HAVE_DBUSMENU
+-      if (Quicklist != null) {
+-        if (items.size > 0)
+-          items.add (new Gtk.SeparatorMenuItem ());
+-
+-        var dm_root = Quicklist.get_root ();
+-        if (dm_root != null) {
+-          Logger.verbose ("%i quicklist menuitems for %s", dm_root.get_children ().length (), Text);
+-          foreach (var menuitem in dm_root.get_children ())
+-            items.add (Quicklist.menuitem_get (menuitem));
++      string valor = padrao;
++      string genero = genero_padrao;
++      foreach (var d in new Gee.HashMap<string,string>[] { marca_ativa, marca_pomar }) {
++        if (d.has_key (chave)) {
++          valor = d[chave];
++          genero = d.has_key (chave + ".genero") ? d[chave + ".genero"] : "m";
++          break;
+         }
+       }
+-#endif
++      bool feminino = genero == "f" || genero == "fp";
++      string plural = (genero == "mp" || genero == "fp") ? "s" : "";
++      string p = prep;
++      if (prep == "no")
++        p = (feminino ? "na" : "no") + plural;
++      else if (prep == "do")
++        p = (feminino ? "da" : "do") + plural;
++      else if (prep == "o")
++        p = (feminino ? "a" : "o") + plural;
++      return p + " " + valor;
++    }
+ 
+-      if (!is_window () && actions.size > 0) {
+-        if (items.size > 0)
+-          items.add (new Gtk.SeparatorMenuItem ());
++    public bool is_finder () {
++      return Launcher.has_suffix ("/" + FINDER_DESKTOP);
++    }
+ 
+-        foreach (var s in actions) {
+-          var values = actions_map.get (s).split (";;");
++    static void separar (Gee.ArrayList<Gtk.MenuItem> items) {
++      if (items.size > 0 && !(items.last () is Gtk.SeparatorMenuItem))
++        items.add (new Gtk.SeparatorMenuItem ());
++    }
+ 
+-          var item = create_menu_item (s, values[1], true);
+-          item.activate.connect (() => launch_action (values[0], values[2]));
+-          items.add (item);
++    static bool opcao_pressionada () {
++      var estado = Gdk.Keymap.get_for_display (Gdk.Display.get_default ()).get_modifier_state ();
++      return (estado & Gdk.ModifierType.MOD1_MASK) != 0;
++    }
++
++    public delegate void AoFalhar ();
++
++    static void chamar_dbus (string servico, string caminho, string interface, string metodo, Variant parametros, owned AoFalhar? se_falhar = null) {
++      Bus.get.begin (BusType.SESSION, null, (obj, res) => {
++        try {
++          var con = Bus.get.end (res);
++          con.call.begin (servico, caminho, interface, metodo, parametros, null, DBusCallFlags.NONE, 5000, null, (o, r) => {
++            try {
++              con.call.end (r);
++            } catch (Error e) {
++              warning ("%s.%s: %s", interface, metodo, e.message);
++              if (se_falhar != null)
++                se_falhar ();
++            }
++          });
++        } catch (Error e) {
++          if (se_falhar != null)
++            se_falhar ();
+         }
++      });
++    }
++
++    static void executar (string[] argv) {
++      try {
++        Process.spawn_async (null, argv, null, SpawnFlags.SEARCH_PATH | SpawnFlags.STDOUT_TO_DEV_NULL | SpawnFlags.STDERR_TO_DEV_NULL, null, null);
++      } catch (SpawnError e) {
++        warning ("%s: %s", argv[0], e.message);
+       }
++    }
+ 
+-      if (is_running () && window_count > 1) {
+-        var window_list = get_window_list ();
++    string? caminho_do_lancador () {
++      if (Launcher == null || !Launcher.has_prefix ("file://"))
++        return null;
++      return File.new_for_uri (Launcher).get_path ();
++    }
+ 
+-        // The count can include windows the list leaves out, so it may be empty
+-        if (items.size > 0 && window_list.size > 0)
+-          items.add (new Gtk.SeparatorMenuItem ());
++    File? arquivo_autostart () {
++      var caminho = caminho_do_lancador ();
++      if (caminho == null)
++        return null;
++      return File.new_for_path (Path.build_filename (Environment.get_user_config_dir (), "autostart", Path.get_basename (caminho)));
++    }
+ 
+-        bool bring_to_current = Helpers.bring_to_current_workspace (default_provider);
++    static bool autostart_ativo (File? f) {
++      if (f == null || !f.query_exists ())
++        return false;
+ 
+-        foreach (var window in window_list) {
+-          var window_name = window.get_name ();
+-          window_name = shorten_window_name (window_name);
+-          window_name = Helpers.truncate_middle (window_name, MAX_WINDOW_NAME_LENGTH);
++      try {
++        var kf = new KeyFile ();
++        kf.load_from_file (f.get_path (), KeyFileFlags.NONE);
++        if (kf.has_key (KeyFileDesktop.GROUP, KeyFileDesktop.KEY_HIDDEN)
++            && kf.get_boolean (KeyFileDesktop.GROUP, KeyFileDesktop.KEY_HIDDEN))
++          return false;
++        if (kf.has_key (KeyFileDesktop.GROUP, "X-GNOME-Autostart-enabled")
++            && !kf.get_boolean (KeyFileDesktop.GROUP, "X-GNOME-Autostart-enabled"))
++          return false;
++      } catch (Error e) {
++        return false;
++      }
++      return true;
++    }
++
++    void alternar_autostart () {
++      var destino = arquivo_autostart ();
++      var origem = caminho_do_lancador ();
++      if (destino == null || origem == null)
++        return;
+ 
+-          var window_item = new Gtk.MenuItem ();
+-          var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+-          box.margin_end = 5;
++      try {
++        if (autostart_ativo (destino)) {
++          // A cópia feita aqui (igual ao lançador) sai direto; uma entrada diferente,
++          // feita por outro programa ou pelo usuário, vai para a Lixeira
++          uint8[] a, b;
++          FileUtils.get_data (destino.get_path (), out a);
++          FileUtils.get_data (origem, out b);
++          if (a.length == b.length && Memory.cmp (a, b, a.length) == 0)
++            destino.delete (null);
++          else
++            destino.trash (null);
++        } else {
++          DirUtils.create_with_parents (destino.get_parent ().get_path (), 0755);
++          File.new_for_path (origem).copy (destino, FileCopyFlags.OVERWRITE, null, null);
++        }
++      } catch (Error e) {
++        warning ("Abrir ao Iniciar Sessão: %s", e.message);
++      }
++    }
+ 
+-          int width = 48;
+-          int height = 1000000;
++    void mostrar_no_finder () {
++      var caminho = caminho_do_lancador ();
++      if (caminho == null)
++        return;
+ 
+-          Gtk.Image image;
++      var uri = Launcher;
++      chamar_dbus ("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1",
++                   "ShowItems", new Variant.tuple ({ new Variant.strv ({ uri }), new Variant.string ("") }),
++                   () => executar ({ "arquivos", caminho }));
++    }
+ 
+-          var pbuf = WindowControl.get_window_thumbnail (window);
+-          if (pbuf == null) {
+-            pbuf = WindowControl.get_window_icon (window);
+-          }
++    void mostrar_todas_as_janelas (Gee.ArrayList<Bamf.Window> janelas, uint32 event_time) {
++      if (janelas.size == 0)
++        return;
+ 
+-          if (pbuf != null) {
+-            if (width != pbuf.width) {
+-              pbuf = DrawingService.ar_scale (pbuf, width, height);
+-            }
+-            image = new Gtk.Image.from_pixbuf (pbuf);
+-          } else {
+-            image = new Gtk.Image.from_icon_name (Icon, Gtk.IconSize.MENU);
++      // O "ExposeClass" do KWin mostra as janelas da classe da janela ativa: ativa o app antes
++      if (App == null || !App.is_active ()) {
++        Bamf.Window alvo = janelas.first ();
++        foreach (var w in janelas) {
++          unowned Wnck.Window? ww = WindowControl.get_wnck_window (w.get_xid ());
++          if (ww != null && !ww.is_minimized ()) {
++            alvo = w;
++            break;
+           }
++        }
++        WindowControl.focus_window (alvo, event_time);
++      }
+ 
+-          var label = new Gtk.Label (window_name);
+-          label.halign = Gtk.Align.START;
+-          label.valign = Gtk.Align.CENTER;
+-          label.hexpand = true;
++      Timeout.add (350, () => {
++        chamar_dbus ("org.kde.kglobalaccel", "/component/kwin", "org.kde.kglobalaccel.Component",
++                     "invokeShortcut", new Variant ("(s)", "ExposeClass"));
++        return false;
++      });
++    }
+ 
+-          var close_icon = new Gtk.Image.from_icon_name ("window-close-symbolic", Gtk.IconSize.MENU);
++    static void ocultar (Gee.ArrayList<Bamf.Window> janelas) {
++      foreach (var w in janelas) {
++        unowned Wnck.Window? ww = WindowControl.get_wnck_window (w.get_xid ());
++        if (ww != null && !ww.is_minimized ())
++          ww.minimize ();
++      }
++    }
+ 
+-          box.pack_start (image, false, false, 0);
+-          box.pack_start (label, true, true, 0);
+-          box.pack_end (close_icon, false, false, 0);
++    static void forcar_encerrar (Gee.ArrayList<Bamf.Window> janelas) {
++      var pids = new Gee.HashSet<string> ();
++      foreach (var w in janelas) {
++        var pid = w.get_pid ();
++        if (pid > 1)
++          pids.add (pid.to_string ());
++      }
++      foreach (var pid in pids)
++        executar ({ "kill", "-KILL", pid });
++    }
+ 
+-          window_item.add (box);
+-          window_item.show_all ();
++    Gtk.MenuItem? item_manter_no_dock (bool fixo) {
++      unowned DefaultApplicationDockItemProvider? default_provider = (Container as DefaultApplicationDockItemProvider);
++      if (default_provider == null || default_provider.Prefs.LockItems || is_window () || is_finder ())
++        return null;
+ 
+-          bool was_close_click = false;
++      Gtk.MenuItem item;
++      if (fixo && !is_running ()) {
++        // App fechado e fixo na Dock: o menu mostra "Remover da Dock"
++        item = new Gtk.MenuItem.with_label ("Remover " + marca_com ("do", "dock", "Dock", "m"));
++      } else {
++        var check = new Gtk.CheckMenuItem.with_label ("Manter " + marca_com ("no", "dock", "Dock", "m"));
++        check.active = fixo;
++        item = check;
++      }
++      item.activate.connect (() => pin_launcher ());
++      return item;
++    }
+ 
+-          window_item.button_release_event.connect ((event) => {
+-            if (Helpers.is_point_on_widget (window_item, close_icon, event.x, event.y)) {
+-              was_close_click = true;
+-              WindowControl.close_window (window, event_time);
+-            }
++    // Opções ▸ Atribuir a: Todas as Mesas / Esta Mesa / Nenhuma (só com mais de uma mesa, como no macOS)
++    void atribuir_a (Gtk.Menu sub, Gee.ArrayList<Bamf.Window> janelas) {
++      unowned Wnck.Screen tela = WindowControl.get_wnck_screen ();
++      if (tela.get_workspace_count () < 2 || janelas.size == 0)
++        return;
+ 
+-            return false;
+-          });
++      var todas = true;
++      var nesta = true;
++      unowned Wnck.Workspace? atual = tela.get_active_workspace ();
++      foreach (var w in janelas) {
++        unowned Wnck.Window? ww = WindowControl.get_wnck_window (w.get_xid ());
++        if (ww == null)
++          continue;
++        todas &= ww.is_pinned ();
++        nesta &= !ww.is_pinned () && atual != null && ww.get_workspace () == atual;
++      }
+ 
+-          window_item.activate.connect (() => {
+-            if (was_close_click) {
+-              return;
++      sub.append (new Gtk.SeparatorMenuItem ());
++      var titulo = new Gtk.MenuItem.with_label ("Atribuir a");
++      titulo.sensitive = false;
++      sub.append (titulo);
++      string[] nomes = { "Todas as Mesas", "Esta Mesa", "Nenhuma" };
++      bool[] marcados = { todas, nesta && !todas, !todas && !nesta };
++      for (var i = 0; i < nomes.length; i++) {
++        var modo = i;
++        var item = new Gtk.CheckMenuItem.with_label (nomes[i]);
++        item.active = marcados[i];
++        item.activate.connect (() => {
++          foreach (var w in janelas) {
++            unowned Wnck.Window? ww = WindowControl.get_wnck_window (w.get_xid ());
++            if (ww == null)
++              continue;
++            if (modo == 0) {
++              ww.pin ();
++            } else {
++              ww.unpin ();
++              if (modo == 1 && atual != null)
++                ww.move_to_workspace (atual);
+             }
++          }
++        });
++        sub.append (item);
++      }
++    }
+ 
+-            // The active window too, which the window manager simply keeps
+-            // in front
+-            WindowControl.focus_window (window, event_time, bring_to_current);
+-          });
++    Gtk.MenuItem? submenu_opcoes (Gee.ArrayList<Bamf.Window> janelas) {
++      if (is_finder () || is_window ())
++        return null;
++
++      var sub = new Gtk.Menu ();
++      var manter = item_manter_no_dock (!(this is TransientDockItem));
++      if (manter != null)
++        sub.append (manter);
++
++      var auto = arquivo_autostart ();
++      if (auto != null) {
++        var abrir_sessao = new Gtk.CheckMenuItem.with_label ("Abrir ao Iniciar Sessão");
++        abrir_sessao.active = autostart_ativo (auto);
++        abrir_sessao.activate.connect (alternar_autostart);
++        sub.append (abrir_sessao);
++
++        var mostrar = new Gtk.MenuItem.with_label ("Mostrar " + marca_com ("no", "finder", "Arquivos", "mp"));
++        mostrar.activate.connect (mostrar_no_finder);
++        sub.append (mostrar);
++      }
+ 
+-          // The active window's title is bold, as in the window previews
+-          if (window.is_active ()) {
+-            label.set_attributes (Helpers.bold_attributes ());
+-          }
++      atribuir_a (sub, janelas);
++
++      if (sub.get_children ().length () == 0)
++        return null;
++
++      sub.show_all ();
++      var opcoes = new Gtk.MenuItem.with_label ("Opções");
++      opcoes.set_submenu (sub);
++      return opcoes;
++    }
+ 
+-          items.add (window_item);
++    /**
++     * {@inheritDoc}
++     */
++    public override Gee.ArrayList<Gtk.MenuItem> get_menu_items () {
++      var items = new Gee.ArrayList<Gtk.MenuItem> ();
++      var event_time = Gtk.get_current_event_time ();
++      var janelas = get_window_list ();
++      var rodando = is_running () && (janelas.size > 0 || !is_window ());
++      var finder = is_finder ();
++      unowned DefaultApplicationDockItemProvider? default_provider = (Container as DefaultApplicationDockItemProvider);
++      bool bring_to_current = Helpers.bring_to_current_workspace (default_provider);
++
++      // Janelas do app (a atual marcada com ✓)
++      if (rodando) {
++        foreach (var w in janelas) {
++          var nome = Helpers.truncate_middle (shorten_window_name (w.get_name () ?? ""), MAX_WINDOW_NAME_LENGTH);
++          if (nome == "")
++            nome = Text;
++          var item = new Gtk.CheckMenuItem.with_label (nome);
++          item.active = w.is_active ();
++          unowned Bamf.Window janela = w;
++          item.activate.connect (() => WindowControl.focus_window (janela, event_time, bring_to_current));
++          items.add (item);
+         }
++        separar (items);
++      }
++
++      if (finder) {
++        var nova = new Gtk.MenuItem.with_label ("Nova Janela " + marca_com ("do", "finder", "Arquivos", "mp"));
++        nova.activate.connect (() => executar ({ "arquivos" }));
++        items.add (nova);
+       }
+ 
++      // Ações do app (Nova Janela…): só com o app aberto
++      if (rodando || finder) {
++#if HAVE_DBUSMENU
++        if (Quicklist != null) {
++          var dm_root = Quicklist.get_root ();
++          if (dm_root != null) {
++            foreach (var menuitem in dm_root.get_children ())
++              items.add (Quicklist.menuitem_get (menuitem));
++          }
++        }
++#endif
++        if (!is_window ()) {
++          foreach (var s in actions) {
++            var values = actions_map.get (s).split (";;");
++            var item = new Gtk.MenuItem.with_label (s);
++            item.activate.connect (() => launch_action (values[0], values[2]));
++            items.add (item);
++          }
++        }
++        separar (items);
++      }
++
++      var opcoes = submenu_opcoes (janelas);
++      if (opcoes != null) {
++        items.add (opcoes);
++        separar (items);
++      }
++
++      if (!rodando && !finder) {
++        var abrir = new Gtk.MenuItem.with_label ("Abrir");
++        abrir.activate.connect (() => {
++          launch ();
++          ClickedAnimation = AnimationType.BOUNCE;
++          LastClicked = GLib.get_monotonic_time ();
++        });
++        items.add (abrir);
++        return items;
++      }
++
++      var todas = new Gtk.MenuItem.with_label ("Mostrar Todas as Janelas");
++      todas.sensitive = janelas.size > 0;
++      todas.activate.connect (() => mostrar_todas_as_janelas (janelas, event_time));
++      items.add (todas);
++
++      var ocultar_item = new Gtk.MenuItem.with_label ("Ocultar");
++      ocultar_item.sensitive = janelas.size > 0;
++      ocultar_item.activate.connect (() => ocultar (janelas));
++      items.add (ocultar_item);
++
++      if (finder)
++        return items;
++
++      // Encerrar; com ⌥ (Alt) pressionado, vira "Forçar Encerrar"
++      var encerrar = new Gtk.MenuItem.with_label (opcao_pressionada () ? "Forçar Encerrar" : "Encerrar");
++      unowned Gtk.MenuItem enc = encerrar;
++      encerrar.activate.connect (() => {
++        if (enc.get_label () == "Forçar Encerrar")
++          forcar_encerrar (janelas);
++        else if (App != null)
++          WindowControl.close_all (App, event_time);
++      });
++      encerrar.parent_set.connect (() => {
++        unowned Gtk.Menu? menu = (enc.get_parent () as Gtk.Menu);
++        if (menu == null)
++          return;
++        menu.key_press_event.connect ((e) => {
++          if (e.keyval == Gdk.Key.Alt_L || e.keyval == Gdk.Key.Alt_R)
++            enc.set_label ("Forçar Encerrar");
++          return Gdk.EVENT_PROPAGATE;
++        });
++        menu.key_release_event.connect ((e) => {
++          if (e.keyval == Gdk.Key.Alt_L || e.keyval == Gdk.Key.Alt_R)
++            enc.set_label ("Encerrar");
++          return Gdk.EVENT_PROPAGATE;
++        });
++      });
++      items.add (encerrar);
++
+       return items;
+     }
+ 
+@@ -936,7 +1236,7 @@ namespace Plank {
+      * {@inheritDoc}
+      */
+     public override string get_drop_text () {
+-      return _("Drop to open with %s").printf (Text);
++      return "Abrir com %s".printf (Text);
+     }
+ 
+     /**
+diff --git a/lib/Items/FileDockItem.vala b/lib/Items/FileDockItem.vala
+index c875305..e08f30f 100644
+--- a/lib/Items/FileDockItem.vala
++++ b/lib/Items/FileDockItem.vala
+@@ -284,24 +284,11 @@ namespace Plank {
+ 
+       items.add (new Gtk.SeparatorMenuItem ());
+ 
+-      var view_options_item = new Gtk.MenuItem.with_mnemonic (_("_View Options"));
+-      view_options_item.activate.connect (() => {
+-        show_view_options_dialog ();
+-      });
+-      items.add (view_options_item);
+-
++      // Pasta na Dock: conteúdo, Opções ▸ e "Abrir “nome”"
++      items.add (submenu_opcoes ());
+       items.add (new Gtk.SeparatorMenuItem ());
+ 
+-      unowned DefaultApplicationDockItemProvider? default_provider = (Container as DefaultApplicationDockItemProvider);
+-      if (default_provider != null
+-          && !default_provider.Prefs.LockItems) {
+-        var delete_item = new Gtk.CheckMenuItem.with_mnemonic (_("_Keep in Dock"));
+-        delete_item.active = true;
+-        delete_item.activate.connect (() => delete ());
+-        items.add (delete_item);
+-      }
+-
+-      var item = create_menu_item (_("_Open in File Browser"), "gtk-open");
++      var item = new Gtk.MenuItem.with_label ("Abrir “%s”".printf (Text));
+       item.activate.connect (() => {
+         launch ();
+       });
+@@ -409,28 +396,42 @@ namespace Plank {
+       });
+     }
+ 
+-    Gee.ArrayList<Gtk.MenuItem> get_file_menu_items () {
+-      var items = new Gee.ArrayList<Gtk.MenuItem> ();
+-
++    // Opções ▸ Remover da Dock, Mostrar no gerenciador de arquivos (nomes da marca)
++    Gtk.MenuItem submenu_opcoes () {
++      var sub = new Gtk.Menu ();
+       unowned DefaultApplicationDockItemProvider? default_provider = (Container as DefaultApplicationDockItemProvider);
+       if (default_provider != null
+           && !default_provider.Prefs.LockItems) {
+-        var delete_item = new Gtk.CheckMenuItem.with_mnemonic (_("_Keep in Dock"));
+-        delete_item.active = true;
+-        delete_item.activate.connect (() => delete ());
+-        items.add (delete_item);
++        var remover = new Gtk.MenuItem.with_label ("Remover " + ApplicationDockItem.marca_com ("do", "dock", "Dock", "m"));
++        remover.activate.connect (() => delete ());
++        sub.append (remover);
+       }
+ 
+-      var item = create_menu_item (_("_Open"), "gtk-open");
+-      item.activate.connect (launch);
+-      items.add (item);
+-
+-      item = create_menu_item (_("Open Containing _Folder"), "folder");
+-      item.activate.connect (() => {
+-        System.get_default ().open (OwnedFile.get_parent ());
+-        ClickedAnimation = AnimationType.BOUNCE;
+-        LastClicked = GLib.get_monotonic_time ();
++      var mostrar = new Gtk.MenuItem.with_label ("Mostrar " + ApplicationDockItem.marca_com ("no", "finder", "Arquivos", "mp"));
++      mostrar.activate.connect (() => {
++        try {
++          Process.spawn_async (null, { "arquivos", OwnedFile.get_path () ?? OwnedFile.get_uri () }, null,
++                               SpawnFlags.SEARCH_PATH | SpawnFlags.STDOUT_TO_DEV_NULL | SpawnFlags.STDERR_TO_DEV_NULL, null, null);
++        } catch (SpawnError e) {
++          System.get_default ().open (OwnedFile.get_parent ());
++        }
+       });
++      sub.append (mostrar);
++      sub.show_all ();
++
++      var opcoes = new Gtk.MenuItem.with_label ("Opções");
++      opcoes.set_submenu (sub);
++      return opcoes;
++    }
++
++    Gee.ArrayList<Gtk.MenuItem> get_file_menu_items () {
++      var items = new Gee.ArrayList<Gtk.MenuItem> ();
++
++      items.add (submenu_opcoes ());
++      items.add (new Gtk.SeparatorMenuItem ());
++
++      var item = new Gtk.MenuItem.with_label ("Abrir");
++      item.activate.connect (launch);
+       items.add (item);
+ 
+       return items;
+@@ -560,9 +561,9 @@ namespace Plank {
+       });
+ 
+       if (sorted_items.size == 0) {
+-        var empty_item = new Gtk.MenuItem.with_label (_("Empty Directory"));
++        var empty_item = new Gtk.MenuItem.with_label ("Pasta Vazia");
+         empty_item.sensitive = false;
+-        var empty_data = new FileSortData ("", "", _("Empty Directory"), "", 0, empty_item);
++        var empty_data = new FileSortData ("", "", "Pasta Vazia", "", 0, empty_item);
+         sorted_items.add (empty_data);
+       }
+ 
+@@ -578,7 +579,7 @@ namespace Plank {
+ 
+       submenu.append (new Gtk.SeparatorMenuItem ());
+ 
+-      var open_item = create_menu_item (_("_Open in File Browser"), "gtk-open");
++      var open_item = new Gtk.MenuItem.with_label ("Abrir");
+       open_item.activate.connect (() => {
+         System.get_default ().open (directory);
+         ClickedAnimation = AnimationType.BOUNCE;
+diff --git a/lib/Items/PlaceholderDockItem.vala b/lib/Items/PlaceholderDockItem.vala
+index c34ef40..a890dd6 100644
+--- a/lib/Items/PlaceholderDockItem.vala
++++ b/lib/Items/PlaceholderDockItem.vala
+@@ -34,7 +34,7 @@ namespace Plank
  		construct
  		{
  			Indicator = IndicatorState.NONE;
 -			Text = _("Drop applications or files here");
-+			Text = "Arraste aplicativos ou arquivos para cá";
++			Text = "Arraste apps ou arquivos para cá";
  			Icon = "add";
  		}
  		
-@@ -48,7 +48,7 @@
+@@ -48,7 +48,7 @@ namespace Plank
  		
  		public override string get_drop_text ()
  		{
 -			return _("Drop to add to dock");
-+			return "Solte para adicionar ao Dock";
++			return "Solte para adicionar " + ApplicationDockItem.marca_com ("no", "dock", "Dock", "m");
  		}
  		
  		/**
-diff -ruN a/lib/Items/PlankDockItem.vala b/lib/Items/PlankDockItem.vala
---- a/lib/Items/PlankDockItem.vala	2017-03-29 09:03:27.000000000 -0300
-+++ b/lib/Items/PlankDockItem.vala	2026-12-23 20:37:57.094051920 -0300
-@@ -70,21 +70,21 @@
- 		{
- 			var items = new Gee.ArrayList<Gtk.MenuItem> ();
- 			
--			var item = create_menu_item (_("Get _Help Online..."), "help");
-+			var item = new Gtk.MenuItem.with_label ("Ajuda On-line…");
- 			item.activate.connect (() => Application.get_default ().activate_action ("help", null));
- 			items.add (item);
- 			
--			item = create_menu_item (_("_Translate This Application..."), "locale");
-+			item = new Gtk.MenuItem.with_label ("Traduzir Este Aplicativo…");
- 			item.activate.connect (() => Application.get_default ().activate_action ("translate", null));
- 			items.add (item);
- 			
- 			items.add (new Gtk.SeparatorMenuItem ());
- 			
--			item = new Gtk.ImageMenuItem.from_stock (Gtk.Stock.PREFERENCES, null);
-+			item = new Gtk.MenuItem.with_label ("Preferências do Dock…");
- 			item.activate.connect (() => Application.get_default ().activate_action ("preferences", null));
- 			items.add (item);
- 			
--			item = new Gtk.ImageMenuItem.from_stock (Gtk.Stock.ABOUT, null);
-+			item = new Gtk.MenuItem.with_label ("Sobre o Dock");
- 			item.activate.connect (() => Application.get_default ().activate_action ("about", null));
- 			items.add (item);
- 			
-@@ -92,7 +92,7 @@
- 			if (!environment_is_session_desktop (XdgSessionDesktop.PANTHEON)) {
- 				items.add (new Gtk.SeparatorMenuItem ());
- 			
--				item = new Gtk.ImageMenuItem.from_stock (Gtk.Stock.QUIT, null);
-+				item = new Gtk.MenuItem.with_label ("Encerrar o Dock");
- 				item.activate.connect (() => Application.get_default ().activate_action ("quit", null));
- 				items.add (item);
- 			}
-diff -ruN a/lib/Widgets/DockWindow.vala b/lib/Widgets/DockWindow.vala
---- a/lib/Widgets/DockWindow.vala	2019-05-27 15:43:54.000000000 -0300
-+++ b/lib/Widgets/DockWindow.vala	2026-12-23 20:44:59.785039822 -0300
-@@ -607,7 +607,7 @@
- 			
- 			if ((button & PopupButton.RIGHT) != 0
- 				&& (item == null || (event.state & Gdk.ModifierType.CONTROL_MASK) != 0)) {
--				menu_items = Factory.item_factory.get_item_for_dock ().get_menu_items ();
-+				menu_items = get_menu_do_dock (controller);
- 				if ((event.state & Gdk.ModifierType.MOD1_MASK) != 0
- 					&& (event.state & Gdk.ModifierType.SHIFT_MASK) != 0)
- 					menu_items.add_all (get_dock_debug_menu_items (controller));
-@@ -624,6 +624,7 @@
- 			if (menu_items == null || menu_items.size == 0)
- 				return false;
- 			
-+			estilo_dos_menus ();
- 			menu = new Gtk.Menu ();
- 			menu.attach_to_widget (this, null);
- 			menu.show.connect (on_menu_show);
-@@ -651,6 +652,107 @@
- 			return true;
- 		}
- 		
-+		// Marca dos itens escolhidos só um "✓", sem a caixa de seleção do tema
-+		static bool estilo_aplicado = false;
-+		static void estilo_dos_menus ()
-+		{
-+			if (estilo_aplicado)
-+				return;
-+			estilo_aplicado = true;
-+			var css = new Gtk.CssProvider ();
-+			try {
-+				css.load_from_data ("""
-+					menu > menuitem check, menu > menuitem check:hover, menu > menuitem check:checked:hover {
-+						background: none; border: none; box-shadow: none; color: inherit; -gtk-icon-source: none; }
-+					menu > menuitem check:checked, menu > menuitem check:checked:hover {
-+						-gtk-icon-source: -gtk-icontheme("object-select-symbolic"); }
-+				""");
-+				Gtk.StyleContext.add_provider_for_screen (Gdk.Screen.get_default (), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
-+			} catch (Error e) {
-+				warning ("CSS dos menus: %s", e.message);
-+			}
-+		}
-+		
-+		// Menu do Dock (clique direito fora dos ícones). Projeto MacBook A1286.
-+		static Gee.ArrayList<Gtk.MenuItem> get_menu_do_dock (DockController controller)
-+		{
-+			var items = new Gee.ArrayList<Gtk.MenuItem> ();
-+			unowned DockPreferences prefs = controller.prefs;
-+			
-+			var ocultar = new Gtk.MenuItem.with_label (prefs.HideMode == HideType.NONE ? "Ativar Ocultação" : "Desativar Ocultação");
-+			ocultar.activate.connect (() => {
-+				prefs.HideMode = (prefs.HideMode == HideType.NONE ? HideType.AUTO : HideType.NONE);
-+			});
-+			items.add (ocultar);
-+			
-+			var ampliar = new Gtk.MenuItem.with_label (prefs.ZoomEnabled ? "Desativar Ampliação" : "Ativar Ampliação");
-+			ampliar.activate.connect (() => {
-+				prefs.ZoomEnabled = !prefs.ZoomEnabled;
-+			});
-+			items.add (ampliar);
-+			
-+			items.add (new Gtk.SeparatorMenuItem ());
-+			
-+			var sub_pos = new Gtk.Menu ();
-+			string[] nomes_pos = { "Esquerda", "Embaixo", "Direita" };
-+			Gtk.PositionType[] valores_pos = { Gtk.PositionType.LEFT, Gtk.PositionType.BOTTOM, Gtk.PositionType.RIGHT };
-+			for (var i = 0; i < nomes_pos.length; i++) {
-+				var valor = valores_pos[i];
-+				var item = new Gtk.CheckMenuItem.with_label (nomes_pos[i]);
-+				item.active = (prefs.Position == valor);
-+				item.activate.connect (() => {
-+					if (prefs.Position != valor)
-+						prefs.Position = valor;
-+				});
-+				sub_pos.append (item);
-+			}
-+			sub_pos.show_all ();
-+			var posicao = new Gtk.MenuItem.with_label ("Posição na Tela");
-+			posicao.set_submenu (sub_pos);
-+			items.add (posicao);
-+			
-+			// Efeito de minimizar do KWin (o mesmo do módulo "Mesa e Dock")
-+			string saida = "";
-+			try {
-+				Process.spawn_command_line_sync ("kreadconfig5 --file kwinrc --group Plugins --key magiclampEnabled", out saida, null, null);
-+			} catch { }
-+			var genio = (saida ?? "").strip () == "true";
-+			var sub_ef = new Gtk.Menu ();
-+			string[] nomes_ef = { "Efeito Gênio", "Efeito de Escala" };
-+			string[] args_ef = { "genio", "escala" };
-+			for (var i = 0; i < nomes_ef.length; i++) {
-+				var arg = args_ef[i];
-+				var item = new Gtk.CheckMenuItem.with_label (nomes_ef[i]);
-+				item.active = (genio == (i == 0));
-+				item.activate.connect (() => {
-+					try {
-+						Process.spawn_async (null, { "macbook-dock", "efeito", arg }, null,
-+							SpawnFlags.SEARCH_PATH | SpawnFlags.STDOUT_TO_DEV_NULL | SpawnFlags.STDERR_TO_DEV_NULL, null, null);
-+					} catch { }
-+				});
-+				sub_ef.append (item);
-+			}
-+			sub_ef.show_all ();
-+			var efeito = new Gtk.MenuItem.with_label ("Minimizar Usando");
-+			efeito.set_submenu (sub_ef);
-+			items.add (efeito);
-+			
-+			items.add (new Gtk.SeparatorMenuItem ());
-+			
-+			var ajustes = new Gtk.MenuItem.with_label ("Ajustes do Dock…");
-+			ajustes.activate.connect (() => {
-+				try {
-+					Process.spawn_async (null, { "systemsettings", "kcm_macbook_dock" }, null,
-+						SpawnFlags.SEARCH_PATH | SpawnFlags.STDOUT_TO_DEV_NULL | SpawnFlags.STDERR_TO_DEV_NULL, null, null);
-+				} catch {
-+					Application.get_default ().activate_action ("preferences", null);
-+				}
-+			});
-+			items.add (ajustes);
-+			
-+			return items;
-+		}
-+		
- 		static Gee.ArrayList<Gtk.MenuItem> get_dock_debug_menu_items (DockController controller)
- 		{
- 			var debug_items = new Gee.ArrayList<Gtk.MenuItem> ();
+diff --git a/lib/Items/PlankDockItem.vala b/lib/Items/PlankDockItem.vala
+index 058c180..b3ceeee 100644
+--- a/lib/Items/PlankDockItem.vala
++++ b/lib/Items/PlankDockItem.vala
+@@ -63,21 +63,21 @@ namespace Plank {
+     public override Gee.ArrayList<Gtk.MenuItem> get_menu_items () {
+       var items = new Gee.ArrayList<Gtk.MenuItem> ();
+ 
+-      var item = create_menu_item (_("Get _Help Online..."), "help-browser");
++      var item = new Gtk.MenuItem.with_label ("Ajuda On-line…");
+       item.activate.connect (() => Application.get_default ().activate_action ("help", null));
+       items.add (item);
+ 
+-      item = create_menu_item (_("_Translate This Application..."), "preferences-desktop-locale");
++      item = new Gtk.MenuItem.with_label ("Traduzir Este App…");
+       item.activate.connect (() => Application.get_default ().activate_action ("translate", null));
+       items.add (item);
+ 
+       items.add (new Gtk.SeparatorMenuItem ());
+ 
+-      item = create_menu_item (_("_Preferences"), "preferences-system");
++      item = new Gtk.MenuItem.with_label ("Ajustes " + ApplicationDockItem.marca_com ("do", "dock", "Dock", "m") + "…");
+       item.activate.connect (() => Application.get_default ().activate_action ("preferences", null));
+       items.add (item);
+ 
+-      item = create_menu_item (_("_About"), "help-about");
++      item = new Gtk.MenuItem.with_label ("Sobre " + ApplicationDockItem.marca_com ("o", "dock", "Dock", "m"));
+       item.activate.connect (() => Application.get_default ().activate_action ("about", null));
+       items.add (item);
+ 
+@@ -85,7 +85,7 @@ namespace Plank {
+       if (!environment_is_session_desktop (XdgSessionDesktop.PANTHEON)) {
+         items.add (new Gtk.SeparatorMenuItem ());
+ 
+-        item = create_menu_item (_("_Quit"), "application-exit");
++        item = new Gtk.MenuItem.with_label ("Encerrar " + ApplicationDockItem.marca_nome ("dock", "Dock"));
+         item.activate.connect (() => Application.get_default ().activate_action ("quit", null));
+         items.add (item);
+       }
+diff --git a/lib/Widgets/DockWindow.vala b/lib/Widgets/DockWindow.vala
+index 3e0602b..62c8138 100644
+--- a/lib/Widgets/DockWindow.vala
++++ b/lib/Widgets/DockWindow.vala
+@@ -645,7 +645,7 @@ namespace Plank {
+ 
+       if ((button & PopupButton.RIGHT) != 0
+           && (item == null || (event.state & Gdk.ModifierType.CONTROL_MASK) != 0)) {
+-        menu_items = Factory.item_factory.get_item_for_dock ().get_menu_items ();
++        menu_items = get_menu_do_dock (controller);
+         if ((event.state & Gdk.ModifierType.MOD1_MASK) != 0
+             && (event.state & Gdk.ModifierType.SHIFT_MASK) != 0)
+           menu_items.add_all (get_dock_debug_menu_items (controller));
+@@ -662,6 +662,7 @@ namespace Plank {
+       if (menu_items == null || menu_items.size == 0)
+         return false;
+ 
++      estilo_dos_menus ();
+       menu = new Gtk.Menu ();
+       menu.attach_to_widget (this, null);
+       menu.show.connect (on_menu_show);
+@@ -736,6 +737,105 @@ namespace Plank {
+       return true;
+     }
+ 
++    // Marca dos itens escolhidos só um "✓", sem a caixa de seleção do tema
++    static bool estilo_aplicado = false;
++    static void estilo_dos_menus () {
++      if (estilo_aplicado)
++        return;
++      estilo_aplicado = true;
++      var css = new Gtk.CssProvider ();
++      try {
++        css.load_from_data ("""
++          menu > menuitem check, menu > menuitem check:hover, menu > menuitem check:checked:hover {
++            background: none; border: none; box-shadow: none; color: inherit; -gtk-icon-source: none; }
++          menu > menuitem check:checked, menu > menuitem check:checked:hover {
++            -gtk-icon-source: -gtk-icontheme("object-select-symbolic"); }
++        """);
++        Gtk.StyleContext.add_provider_for_screen (Gdk.Screen.get_default (), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
++      } catch (Error e) {
++        warning ("CSS dos menus: %s", e.message);
++      }
++    }
++
++    // Menu da Dock (clique direito fora dos ícones), como no macOS
++    static Gee.ArrayList<Gtk.MenuItem> get_menu_do_dock (DockController controller) {
++      var items = new Gee.ArrayList<Gtk.MenuItem> ();
++      unowned DockPreferences prefs = controller.prefs;
++
++      var ocultar = new Gtk.MenuItem.with_label (prefs.HideMode == HideType.NONE ? "Ativar Ocultação" : "Desativar Ocultação");
++      ocultar.activate.connect (() => {
++        prefs.HideMode = (prefs.HideMode == HideType.NONE ? HideType.AUTO : HideType.NONE);
++      });
++      items.add (ocultar);
++
++      var ampliar = new Gtk.MenuItem.with_label (prefs.ZoomEnabled ? "Desativar Ampliação" : "Ativar Ampliação");
++      ampliar.activate.connect (() => {
++        prefs.ZoomEnabled = !prefs.ZoomEnabled;
++      });
++      items.add (ampliar);
++
++      items.add (new Gtk.SeparatorMenuItem ());
++
++      var sub_pos = new Gtk.Menu ();
++      string[] nomes_pos = { "Esquerda", "Embaixo", "Direita" };
++      Gtk.PositionType[] valores_pos = { Gtk.PositionType.LEFT, Gtk.PositionType.BOTTOM, Gtk.PositionType.RIGHT };
++      for (var i = 0; i < nomes_pos.length; i++) {
++        var valor = valores_pos[i];
++        var item = new Gtk.CheckMenuItem.with_label (nomes_pos[i]);
++        item.active = (prefs.Position == valor);
++        item.activate.connect (() => {
++          if (prefs.Position != valor)
++            prefs.Position = valor;
++        });
++        sub_pos.append (item);
++      }
++      sub_pos.show_all ();
++      var posicao = new Gtk.MenuItem.with_label ("Posição na Tela");
++      posicao.set_submenu (sub_pos);
++      items.add (posicao);
++
++      // Efeito de minimizar do KWin (o mesmo do módulo "Mesa e Dock")
++      string saida = "";
++      try {
++        Process.spawn_command_line_sync ("kreadconfig5 --file kwinrc --group Plugins --key magiclampEnabled", out saida, null, null);
++      } catch { }
++      var genio = (saida ?? "").strip () == "true";
++      var sub_ef = new Gtk.Menu ();
++      string[] nomes_ef = { "Efeito Gênio", "Efeito de Escala" };
++      string[] args_ef = { "genio", "escala" };
++      for (var i = 0; i < nomes_ef.length; i++) {
++        var arg = args_ef[i];
++        var item = new Gtk.CheckMenuItem.with_label (nomes_ef[i]);
++        item.active = (genio == (i == 0));
++        item.activate.connect (() => {
++          try {
++            Process.spawn_async (null, { "macbook-dock", "efeito", arg }, null,
++                                 SpawnFlags.SEARCH_PATH | SpawnFlags.STDOUT_TO_DEV_NULL | SpawnFlags.STDERR_TO_DEV_NULL, null, null);
++          } catch { }
++        });
++        sub_ef.append (item);
++      }
++      sub_ef.show_all ();
++      var efeito = new Gtk.MenuItem.with_label ("Minimizar Usando");
++      efeito.set_submenu (sub_ef);
++      items.add (efeito);
++
++      items.add (new Gtk.SeparatorMenuItem ());
++
++      var ajustes = new Gtk.MenuItem.with_label ("Ajustes " + ApplicationDockItem.marca_com ("do", "dock", "Dock", "m") + "…");
++      ajustes.activate.connect (() => {
++        try {
++          Process.spawn_async (null, { "systemsettings", "kcm_macbook_dock" }, null,
++                               SpawnFlags.SEARCH_PATH | SpawnFlags.STDOUT_TO_DEV_NULL | SpawnFlags.STDERR_TO_DEV_NULL, null, null);
++        } catch {
++          Application.get_default ().activate_action ("preferences", null);
++        }
++      });
++      items.add (ajustes);
++
++      return items;
++    }
++
+     static Gee.ArrayList<Gtk.MenuItem> get_dock_debug_menu_items (DockController controller) {
+       var debug_items = new Gee.ArrayList<Gtk.MenuItem> ();
+ 
